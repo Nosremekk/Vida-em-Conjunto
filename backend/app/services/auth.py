@@ -29,6 +29,8 @@ def to_user_public(row: dict[str, Any]) -> UserPublic:
         display_name=row["display_name"],
         accent_color=row["accent_color"],
         avatar_url=avatar_url,
+        status_note=row.get("status_note"),
+        status_updated_at=row.get("status_updated_at"),
     )
 
 
@@ -194,7 +196,10 @@ def update_me(
     accent_color: str | None,
     avatar_upload_id: str | None,
     update_avatar: bool,
+    status_note: str | None = None,
+    update_status_note: bool = False,
 ) -> UserPublic:
+    status_updated_at = utc_now_iso() if (update_status_note and status_note) else None
     try:
         updated = users_repo.update_profile(
             conn,
@@ -203,6 +208,9 @@ def update_me(
             accent_color=accent_color,
             avatar_upload_id=avatar_upload_id,
             update_avatar=update_avatar,
+            status_note=status_note,
+            status_updated_at=status_updated_at,
+            update_status_note=update_status_note,
         )
     except sqlite3.IntegrityError as exc:
         raise AppError(

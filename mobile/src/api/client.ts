@@ -215,8 +215,9 @@ class ApiClient {
     display_name?: string;
     accent_color?: string;
     avatar_upload_id?: string | null;
+    status_note?: string | null;
   }): Promise<UserPublic> {
-    return this.request<UserPublic>('/api/v1/me', {
+    return this.request<UserPublic>('/api/v1/users/me', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });

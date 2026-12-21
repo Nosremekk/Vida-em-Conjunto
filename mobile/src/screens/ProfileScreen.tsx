@@ -29,7 +29,9 @@ export function ProfileScreen({
 }) {
   const { colors } = useTheme();
   const [displayName, setDisplayName] = useState(currentUser.display_name);
+  const [statusNote, setStatusNote] = useState(currentUser.status_note ?? '');
   const [saving, setSaving] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +104,23 @@ export function ProfileScreen({
     }
   };
 
+  const handleSaveStatus = async (nextValue?: string | null) => {
+    setSavingStatus(true);
+    setError(null);
+    setSuccess(null);
+    const val = nextValue !== undefined ? nextValue : statusNote.trim();
+    try {
+      const updated = await api.updateMe({ status_note: val || null });
+      setStatusNote(updated.status_note ?? '');
+      onUserUpdated(updated);
+      setSuccess(updated.status_note ? 'Status do dia atualizado.' : 'Status do dia limpo.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar status.');
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}>
@@ -155,6 +174,31 @@ export function ProfileScreen({
           icon={<Check size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
           onPress={() => void handleSaveName()}
         />
+
+        <HairlineDivider style={{ marginVertical: SPACING.lg }} />
+
+        <EditorialInput
+          label="Status do dia (até 24 caracteres)"
+          value={statusNote}
+          onChangeText={(t) => setStatusNote(t.slice(0, 24))}
+          maxLength={24}
+          placeholder=""
+        />
+        <View style={{ flexDirection: 'row', gap: SPACING.sm, flexWrap: 'wrap' }}>
+          <EditorialButton
+            label={savingStatus ? 'Salvando...' : 'Salvar status'}
+            disabled={savingStatus}
+            onPress={() => void handleSaveStatus()}
+          />
+          {statusNote || currentUser.status_note ? (
+            <EditorialButton
+              label="Limpar"
+              variant="secondary"
+              disabled={savingStatus}
+              onPress={() => void handleSaveStatus('')}
+            />
+          ) : null}
+        </View>
       </EditorialCard>
 
       {Platform.OS !== 'web' ? (

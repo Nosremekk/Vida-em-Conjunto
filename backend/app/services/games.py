@@ -7,6 +7,7 @@ from typing import Any
 from app.db import utc_now_iso
 from app.errors import AppError
 from app.games import GAME_ENGINES, get_engine, list_engines
+from app.games.crossword_engine import compute_crossword_streak, crossword_today_sp
 from app.games.termo_engine import compute_daily_streak, termo_today_sp
 from app.repositories import games as games_repo
 from app.repositories import users as users_repo
@@ -37,10 +38,16 @@ def _get_termo_streak(conn: sqlite3.Connection) -> int:
     return compute_daily_streak(solved_dates)
 
 
+def _get_crossword_streak(conn: sqlite3.Connection) -> int:
+    solved_dates = games_repo.list_crossword_daily_solved_dates(conn)
+    return compute_crossword_streak(solved_dates)
+
+
 def _to_game_response(
     row: dict[str, Any],
     viewer_user_id: str | None = None,
     termo_streak: int | None = None,
+    crossword_streak: int | None = None,
 ) -> GameResponse:
     engine = get_engine(row["game_type"])
     players = json.loads(row["players_json"] or "{}")
@@ -54,6 +61,8 @@ def _to_game_response(
     )
     if row["game_type"] == "termo" and termo_streak is not None:
         public_state["streak"] = termo_streak
+    if row["game_type"] == "crossword" and crossword_streak is not None:
+        public_state["streak"] = crossword_streak
 
     return GameResponse(
         id=row["id"],
@@ -105,9 +114,19 @@ def list_games(
         if any(r["game_type"] == "termo" for r in visible_rows)
         else None
     )
+    crossword_streak = (
+        _get_crossword_streak(conn)
+        if any(r["game_type"] == "crossword" for r in visible_rows)
+        else None
+    )
     return PaginatedGamesResponse(
         items=[
-            _to_game_response(r, viewer_user_id=viewer_user_id, termo_streak=termo_streak)
+            _to_game_response(
+                r,
+                viewer_user_id=viewer_user_id,
+                termo_streak=termo_streak,
+                crossword_streak=crossword_streak,
+            )
             for r in visible_rows
         ],
         total=len(visible_rows) if len(visible_rows) != len(rows) else total,
@@ -149,6 +168,23 @@ def create_game(
                     termo_streak=_get_termo_streak(conn),
                 )
 
+    if engine.game_type == "crossword":
+        cw_mode = str(payload.config.get("mode", "daily")).lower()
+        if cw_mode != "free":
+            raw_date = payload.config.get("daily_date")
+            daily_date = (
+                str(raw_date).strip()
+                if isinstance(raw_date, str) and raw_date.strip()
+                else crossword_today_sp()
+            )
+            existing = games_repo.find_crossword_daily_by_date(conn, daily_date)
+            if existing is not None:
+                return _to_game_response(
+                    existing,
+                    viewer_user_id=current_user["id"],
+                    crossword_streak=_get_crossword_streak(conn),
+                )
+
     initial = engine.create_initial_state(
         creator_id=current_user["id"],
         opponent_id=partner["id"],
@@ -164,7 +200,13 @@ def create_game(
         turn_user_id=initial.turn_user_id,
     )
     termo_streak = _get_termo_streak(conn) if engine.game_type == "termo" else None
-    return _to_game_response(row, viewer_user_id=current_user["id"], termo_streak=termo_streak)
+    cw_streak = _get_crossword_streak(conn) if engine.game_type == "crossword" else None
+    return _to_game_response(
+        row,
+        viewer_user_id=current_user["id"],
+        termo_streak=termo_streak,
+        crossword_streak=cw_streak,
+    )
 
 
 def get_game_detail(
@@ -177,7 +219,13 @@ def get_game_detail(
         raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
     moves = games_repo.list_moves(conn, game_id)
     termo_streak = _get_termo_streak(conn) if row["game_type"] == "termo" else None
-    base = _to_game_response(row, viewer_user_id=viewer_user_id, termo_streak=termo_streak)
+    cw_streak = _get_crossword_streak(conn) if row["game_type"] == "crossword" else None
+    base = _to_game_response(
+        row,
+        viewer_user_id=viewer_user_id,
+        termo_streak=termo_streak,
+        crossword_streak=cw_streak,
+    )
     return GameDetailResponse(
         **base.model_dump(),
         moves=[_to_move_response(m) for m in moves],
@@ -235,11 +283,13 @@ def apply_move(
         now_iso=utc_now_iso(),
     )
     termo_streak = _get_termo_streak(conn) if updated_game["game_type"] == "termo" else None
+    cw_streak = _get_crossword_streak(conn) if updated_game["game_type"] == "crossword" else None
     return (
         _to_game_response(
             updated_game,
             viewer_user_id=current_user["id"],
             termo_streak=termo_streak,
+            crossword_streak=cw_streak,
         ),
         _to_move_response(move_row),
     )
@@ -280,4 +330,10 @@ def resign_game(
         termination_reason="resignation",
     )
     termo_streak = _get_termo_streak(conn) if updated["game_type"] == "termo" else None
-    return _to_game_response(updated, viewer_user_id=current_user["id"], termo_streak=termo_streak)
+    cw_streak = _get_crossword_streak(conn) if updated["game_type"] == "crossword" else None
+    return _to_game_response(
+        updated,
+        viewer_user_id=current_user["id"],
+        termo_streak=termo_streak,
+        crossword_streak=cw_streak,
+    )

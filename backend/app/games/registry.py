@@ -5,6 +5,8 @@ from app.games.base import GameEngine
 from app.games.battleship_engine import BattleshipEngine
 from app.games.checkers_engine import CheckersEngine
 from app.games.chess_engine import ChessEngine
+from app.games.crossword_engine import CrosswordEngine
+from app.games.hangman_engine import HangmanEngine
 from app.games.quiz_engine import QuizEngine
 from app.games.sudoku_engine import SudokuEngine
 from app.games.termo_engine import TermoEngine
@@ -41,3 +43,5 @@ register_engine(QuizEngine())
 register_engine(SudokuEngine())
 register_engine(TermoEngine())
 register_engine(BattleshipEngine())
+register_engine(HangmanEngine())
+register_engine(CrosswordEngine())

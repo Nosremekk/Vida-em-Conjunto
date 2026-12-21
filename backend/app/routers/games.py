@@ -92,7 +92,7 @@ async def submit_move(
     )
     ws_state = (
         games_service.get_game_detail(conn, game.id, viewer_user_id=None).state
-        if game.game_type == "battleship"
+        if game.game_type in ("battleship", "hangman")
         else game.state
     )
     await ws_manager.broadcast(
@@ -118,8 +118,14 @@ async def submit_move(
                 "termination_reason": game.termination_reason,
             },
         )
-        if game.game_type in ("sudoku", "termo"):
-            title = "Sudoku concluído" if game.game_type == "sudoku" else "Termo encerrado"
+        if game.game_type in ("sudoku", "termo", "crossword"):
+            title = (
+                "Sudoku concluído"
+                if game.game_type == "sudoku"
+                else "Palavras Cruzadas concluídas"
+                if game.game_type == "crossword"
+                else "Termo encerrado"
+            )
             await ntfy_service.notify(
                 title=title,
                 message=f"{current_user['display_name']} finalizou a partida.",

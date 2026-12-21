@@ -239,3 +239,38 @@ def list_termo_daily_solved_dates(conn: sqlite3.Connection) -> set[str]:
         """,
     ).fetchall()
     return {str(r["daily_date"]) for r in rows if r["daily_date"]}
+
+
+def find_crossword_daily_by_date(
+    conn: sqlite3.Connection,
+    daily_date: str,
+) -> dict[str, Any] | None:
+    row = conn.execute(
+        """
+        SELECT id, game_type, mode, status, players_json, state_json, history_json,
+               turn_user_id, winner_user_id, termination_reason, last_move_at,
+               created_at, updated_at
+        FROM games
+        WHERE game_type = 'crossword'
+          AND json_extract(state_json, '$.mode') = 'daily'
+          AND json_extract(state_json, '$.daily_date') = ?
+        ORDER BY created_at ASC
+        LIMIT 1
+        """,
+        (daily_date,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def list_crossword_daily_solved_dates(conn: sqlite3.Connection) -> set[str]:
+    rows = conn.execute(
+        """
+        SELECT DISTINCT json_extract(state_json, '$.daily_date') AS daily_date
+        FROM games
+        WHERE game_type = 'crossword'
+          AND termination_reason = 'crossword_solved'
+          AND json_extract(state_json, '$.mode') = 'daily'
+          AND json_extract(state_json, '$.daily_date') IS NOT NULL
+        """,
+    ).fetchall()
+    return {str(r["daily_date"]) for r in rows if r["daily_date"]}

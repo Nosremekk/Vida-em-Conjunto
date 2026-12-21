@@ -37,6 +37,17 @@
               "description": "Exibe o ultimo recado ou foto enviado para a tela inicial.",
               "resizeMode": "horizontal|vertical",
               "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "MilestonesWidget",
+              "label": "Diario — Marcos",
+              "minWidth": "140dp",
+              "minHeight": "120dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "description": "Exibe a contagem regressiva do proximo marco ou dias juntos.",
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
             }
           ]
         }

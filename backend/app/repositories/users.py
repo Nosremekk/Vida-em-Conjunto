@@ -9,7 +9,7 @@ def get_by_id(conn: sqlite3.Connection, user_id: str) -> dict[str, Any] | None:
     row = conn.execute(
         """
         SELECT id, role, username, display_name, password_hash, accent_color,
-               avatar_upload_id, created_at, updated_at
+               avatar_upload_id, status_note, status_updated_at, created_at, updated_at
         FROM users
         WHERE id = ?
         """,
@@ -22,7 +22,7 @@ def get_by_username(conn: sqlite3.Connection, username: str) -> dict[str, Any] |
     row = conn.execute(
         """
         SELECT id, role, username, display_name, password_hash, accent_color,
-               avatar_upload_id, created_at, updated_at
+               avatar_upload_id, status_note, status_updated_at, created_at, updated_at
         FROM users
         WHERE username = ?
         """,
@@ -35,7 +35,7 @@ def get_by_role(conn: sqlite3.Connection, role: str) -> dict[str, Any] | None:
     row = conn.execute(
         """
         SELECT id, role, username, display_name, password_hash, accent_color,
-               avatar_upload_id, created_at, updated_at
+               avatar_upload_id, status_note, status_updated_at, created_at, updated_at
         FROM users
         WHERE role = ?
         """,
@@ -48,7 +48,7 @@ def list_all(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute(
         """
         SELECT id, role, username, display_name, password_hash, accent_color,
-               avatar_upload_id, created_at, updated_at
+               avatar_upload_id, status_note, status_updated_at, created_at, updated_at
         FROM users
         ORDER BY role ASC
         """
@@ -87,6 +87,9 @@ def update_profile(
     accent_color: str | None = None,
     avatar_upload_id: str | None = None,
     update_avatar: bool = False,
+    status_note: str | None = None,
+    status_updated_at: str | None = None,
+    update_status_note: bool = False,
 ) -> dict[str, Any] | None:
     fields: list[str] = []
     params: list[Any] = []
@@ -100,6 +103,11 @@ def update_profile(
     if update_avatar:
         fields.append("avatar_upload_id = ?")
         params.append(avatar_upload_id)
+    if update_status_note:
+        fields.append("status_note = ?")
+        params.append(status_note)
+        fields.append("status_updated_at = ?")
+        params.append(status_updated_at)
 
     if not fields:
         return get_by_id(conn, user_id)

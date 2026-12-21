@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Flag, Gamepad2, Plus } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, Flag, Gamepad2, Plus, RotateCcw } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -18,6 +18,8 @@ import {
 } from '../components/EditorialPrimitives';
 import { BattleshipBoard } from '../components/games/BattleshipBoard';
 import { CheckersBoard } from '../components/games/CheckersBoard';
+import { CrosswordBoard, CrosswordClue } from '../components/games/CrosswordBoard';
+import { HangmanBoard } from '../components/games/HangmanBoard';
 import { QuizGameView } from '../components/games/QuizGameView';
 import { SudokuBoard } from '../components/games/SudokuBoard';
 import { TermoBoard } from '../components/games/TermoBoard';
@@ -35,6 +37,8 @@ const GAME_LABELS: Record<string, string> = {
   sudoku: 'Sudoku',
   termo: 'Termo',
   battleship: 'Batalha Naval',
+  hangman: 'Forca',
+  crossword: 'Palavras Cruzadas',
 };
 
 const ALLOWED_GAME_TYPES = new Set([
@@ -45,9 +49,11 @@ const ALLOWED_GAME_TYPES = new Set([
   'sudoku',
   'termo',
   'battleship',
+  'hangman',
+  'crossword',
 ]);
 
-const COOP_GAME_TYPES = new Set(['sudoku', 'termo']);
+const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword']);
 
 const STATUS_LABELS: Record<Game['status'], string> = {
   active: 'Em andamento',
@@ -71,6 +77,9 @@ const REASON_LABELS: Record<string, string> = {
   termo_solved: 'Descoberta',
   termo_failed: 'Sem tentativas',
   fleet_sunk: 'Frota afundada',
+  hangman_solved: 'Descoberta',
+  hangman_failed: 'Sem tentativas',
+  crossword_solved: 'Resolvido',
   draw: 'Empate',
 };
 
@@ -81,6 +90,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [partner, setPartner] = useState<UserPublic | null>(null);
   const [activeGame, setActiveGame] = useState<GameDetail | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [cwSize, setCwSize] = useState<5 | 7 | 9>(5);
+  const [cwDifficulty, setCwDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
   const [sharedTermoIds, setSharedTermoIds] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [offlineMode, setOfflineMode] = useState(false);
@@ -179,6 +190,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       sudoku: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       termo: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       battleship: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      hangman: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      crossword: { total: 0, winsA: 0, winsB: 0, draws: 0 },
     };
 
     for (const g of games) {
@@ -208,6 +221,13 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const termoStreak = useMemo(() => {
     const sample = games.find(
       (g) => g.game_type === 'termo' && typeof g.state.streak === 'number',
+    );
+    return sample ? Number(sample.state.streak) : 0;
+  }, [games]);
+
+  const crosswordStreak = useMemo(() => {
+    const sample = games.find(
+      (g) => g.game_type === 'crossword' && typeof g.state.streak === 'number',
     );
     return sample ? Number(sample.state.streak) : 0;
   }, [games]);
@@ -273,6 +293,22 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lance inválido.');
     }
+  };
+
+  const handleRematch = async (game: GameDetail) => {
+    let config: Record<string, unknown> = {};
+    if (game.game_type === 'chess') {
+      config = { color_preference: 'white' };
+    } else if (game.game_type === 'termo') {
+      config = { mode: 'free' };
+    } else if (game.game_type === 'crossword') {
+      config = {
+        mode: 'free',
+        size: Number(game.state.size ?? 5),
+        difficulty: String(game.state.difficulty ?? 'medio'),
+      };
+    }
+    await handleCreateGame(game.game_type, config);
   };
 
   const handleResign = async () => {
@@ -478,6 +514,89 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
+    if (activeGame.game_type === 'hangman') {
+      const phase = activeGame.state.phase === 'playing' ? 'playing' : 'setup';
+      const isSetter = activeGame.players.setter === currentUser.id;
+      const maskedWord = (activeGame.state.masked_word as (string | null)[] | undefined) ?? [];
+      const hint = typeof activeGame.state.hint === 'string' ? activeGame.state.hint : null;
+      const guessedLetters = (activeGame.state.guessed_letters as string[] | undefined) ?? [];
+      const wrongLetters = (activeGame.state.wrong_letters as string[] | undefined) ?? [];
+      const wrongCount = Number(activeGame.state.wrong_count ?? 0);
+      const maxWrong = Number(activeGame.state.max_wrong ?? 6);
+      const revealedWord =
+        typeof activeGame.state.revealed_word === 'string'
+          ? activeGame.state.revealed_word
+          : null;
+
+      return (
+        <HangmanBoard
+          phase={phase}
+          isSetter={isSetter}
+          maskedWord={maskedWord}
+          hint={hint}
+          guessedLetters={guessedLetters}
+          wrongLetters={wrongLetters}
+          wrongCount={wrongCount}
+          maxWrong={maxWrong}
+          revealedWord={revealedWord}
+          isActive={activeGame.status === 'active'}
+          onSetWord={(word, h) =>
+            void handleSubmitMove({ action: 'set_word', word, hint: h || null })
+          }
+          onGuessLetter={(letter) => void handleSubmitMove({ action: 'guess_letter', letter })}
+          onGuessWord={(word) => void handleSubmitMove({ action: 'guess_word', word })}
+        />
+      );
+    }
+
+    if (activeGame.game_type === 'crossword') {
+      const cwMode = activeGame.state.mode === 'free' ? 'free' : 'daily';
+      const dailyDate =
+        typeof activeGame.state.daily_date === 'string' ? activeGame.state.daily_date : null;
+      const size = Number(activeGame.state.size ?? 5);
+      const difficulty = String(activeGame.state.difficulty ?? 'medio');
+      const blocks = (activeGame.state.blocks as boolean[][] | undefined) ?? [];
+      const numbers = (activeGame.state.numbers as (number | null)[][] | undefined) ?? [];
+      const currentGrid = (activeGame.state.current_grid as (string | null)[][] | undefined) ?? [];
+      const acrossClues = (activeGame.state.across_clues as CrosswordClue[] | undefined) ?? [];
+      const downClues = (activeGame.state.down_clues as CrosswordClue[] | undefined) ?? [];
+      const checkedCells =
+        (activeGame.state.checked_cells as Record<string, 'correct' | 'wrong'> | undefined) ?? {};
+      const filledCount = Number(activeGame.state.filled_count ?? 0);
+      const totalCells = Number(activeGame.state.total_cells ?? 0);
+      const hintsUsed = Number(activeGame.state.hints_used ?? 0);
+      const maxHints = Number(activeGame.state.max_hints ?? 5);
+
+      return (
+        <CrosswordBoard
+          mode={cwMode}
+          dailyDate={dailyDate}
+          size={size}
+          difficulty={difficulty}
+          blocks={blocks}
+          numbers={numbers}
+          currentGrid={currentGrid}
+          acrossClues={acrossClues}
+          downClues={downClues}
+          checkedCells={checkedCells}
+          filledCount={filledCount}
+          totalCells={totalCells}
+          hintsUsed={hintsUsed}
+          maxHints={maxHints}
+          canMove={activeGame.status === 'active'}
+          onSetLetter={(row, col, letter) =>
+            void handleSubmitMove({ action: 'set', row, col, letter })
+          }
+          onCheckWord={(direction, number) =>
+            void handleSubmitMove({ action: 'check_word', direction, number })
+          }
+          onRevealCell={(row, col) =>
+            void handleSubmitMove({ action: 'reveal_cell', row, col })
+          }
+        />
+      );
+    }
+
     return null;
   };
 
@@ -546,7 +665,27 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 onPress={() => void handleResign()}
               />
             </View>
-          ) : null}
+          ) : (
+            <View style={{ marginTop: SPACING.md, alignItems: 'flex-start' }}>
+              <EditorialButton
+                label={
+                  (activeGame.game_type === 'termo' || activeGame.game_type === 'crossword') &&
+                  activeGame.state.mode === 'daily'
+                    ? 'Jogar modo livre'
+                    : 'Revanche'
+                }
+                variant="secondary"
+                icon={
+                  <RotateCcw
+                    size={15}
+                    color={colors.textPrimary}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                }
+                onPress={() => void handleRematch(activeGame)}
+              />
+            </View>
+          )}
         </EditorialCard>
       ) : null}
 
@@ -591,7 +730,17 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>V – E – D</Text>
           </View>
           {(
-            ['chess', 'checkers', 'tictactoe', 'quiz', 'sudoku', 'termo', 'battleship'] as const
+            [
+              'chess',
+              'checkers',
+              'tictactoe',
+              'quiz',
+              'sudoku',
+              'termo',
+              'battleship',
+              'hangman',
+              'crossword',
+            ] as const
           ).map((typeKey) => {
             const b = stats.byType[typeKey];
             return (
@@ -605,9 +754,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
                   {typeKey === 'termo'
                     ? `${b.total} encerrada${b.total === 1 ? '' : 's'} · sequência ${termoStreak}d`
-                    : COOP_GAME_TYPES.has(typeKey)
-                      ? `${b.total} encerrada${b.total === 1 ? '' : 's'}`
-                      : `${b.winsA} – ${b.draws} – ${b.winsB}`}
+                    : typeKey === 'crossword'
+                      ? `${b.total} encerrada${b.total === 1 ? '' : 's'} · sequência ${crosswordStreak}d`
+                      : COOP_GAME_TYPES.has(typeKey)
+                        ? `${b.total} encerrada${b.total === 1 ? '' : 's'}`
+                        : `${b.winsA} – ${b.draws} – ${b.winsB}`}
                 </Text>
               </View>
             );
@@ -636,6 +787,27 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                   onPress={() => void handleCreateGame('termo', { mode: 'free' })}
                 />
               </React.Fragment>
+            ) : gt.game_type === 'crossword' ? (
+              <React.Fragment key={gt.game_type}>
+                <EditorialButton
+                  label="Cruzadas do Dia"
+                  variant="primary"
+                  icon={<Plus size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() => void handleCreateGame('crossword', { mode: 'daily' })}
+                />
+                <EditorialButton
+                  label={`Cruzadas ${cwSize}x${cwSize}`}
+                  variant="secondary"
+                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() =>
+                    void handleCreateGame('crossword', {
+                      mode: 'free',
+                      size: cwSize,
+                      difficulty: cwDifficulty,
+                    })
+                  }
+                />
+              </React.Fragment>
             ) : (
               <EditorialButton
                 key={gt.game_type}
@@ -646,6 +818,44 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               />
             ),
           )}
+        </View>
+
+        <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
+          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>CRUZADAS LIVRES:</Text>
+          {([5, 7, 9] as const).map((sz) => (
+            <Pressable
+              key={sz}
+              onPress={() => setCwSize(sz)}
+              style={[
+                styles.miniPill,
+                {
+                  borderColor: cwSize === sz ? colors.accent : colors.border,
+                  backgroundColor: cwSize === sz ? colors.accentSoft : colors.surface,
+                },
+              ]}
+            >
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                {sz}x{sz}
+              </Text>
+            </Pressable>
+          ))}
+          {(['facil', 'medio', 'dificil'] as const).map((diff) => (
+            <Pressable
+              key={diff}
+              onPress={() => setCwDifficulty(diff)}
+              style={[
+                styles.miniPill,
+                {
+                  borderColor: cwDifficulty === diff ? colors.accent : colors.border,
+                  backgroundColor: cwDifficulty === diff ? colors.accentSoft : colors.surface,
+                },
+              ]}
+            >
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                {diff === 'facil' ? 'FÁCIL' : diff === 'medio' ? 'MÉDIO' : 'DIFÍCIL'}
+              </Text>
+            </Pressable>
+          ))}
         </View>
       </EditorialCard>
 
@@ -791,5 +1001,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: RADII.control,
     padding: SPACING.md,
+  },
+  cwConfigRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+  },
+  miniPill: {
+    borderWidth: 1,
+    borderRadius: RADII.badge,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
 });

@@ -7,6 +7,8 @@ export interface UserPublic {
   display_name: string;
   accent_color: string;
   avatar_url: string | null;
+  status_note?: string | null;
+  status_updated_at?: string | null;
 }
 
 export interface AuthTokenResponse {

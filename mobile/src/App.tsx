@@ -143,6 +143,17 @@ function AppShell() {
     };
   }, []);
 
+  useEffect(() => {
+    return realtime.subscribe((ev) => {
+      if (ev.event === 'profile.updated') {
+        api
+          .getMe()
+          .then((me) => setUser(me.user))
+          .catch(() => {});
+      }
+    });
+  }, []);
+
   const handleLoggedIn = (loggedUser: UserPublic) => {
     setUser(loggedUser);
     const token = api.getAccessToken();
@@ -243,14 +254,27 @@ function AppShell() {
                 accentColor={partnerColor}
                 size={26}
               />
-              <Text
-                style={[
-                  TYPOGRAPHY.monoSmall,
-                  { color: tab === 'profile' ? colors.accent : colors.textSecondary },
-                ]}
-              >
-                {user.display_name.toUpperCase()}
-              </Text>
+              <View style={styles.profileNameWrap}>
+                <Text
+                  style={[
+                    TYPOGRAPHY.monoSmall,
+                    { color: tab === 'profile' ? colors.accent : colors.textSecondary },
+                  ]}
+                >
+                  {user.display_name.toUpperCase()}
+                </Text>
+                {user.status_note ? (
+                  <Text
+                    style={[
+                      TYPOGRAPHY.monoSmall,
+                      { color: colors.textSecondary, fontSize: 11, textTransform: 'none' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    · {user.status_note}
+                  </Text>
+                ) : null}
+              </View>
             </Pressable>
           </View>
         </View>
@@ -479,6 +503,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingVertical: 4,
+  },
+  profileNameWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   iconBtn: {
     padding: 4,

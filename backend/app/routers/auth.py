@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response, status
 
-from app.dependencies import CurrentUserDep, DbDep, SettingsDep
+from app.dependencies import CurrentUserDep, DbDep, SettingsDep, WsManagerDep
 from app.schemas.auth import (
     AuthTokenResponse,
     CoupleResponse,
@@ -70,19 +70,33 @@ def me(
 
 
 @router.patch("/me", response_model=UserPublic)
-def update_me(
+@router.patch("/users/me", response_model=UserPublic)
+async def update_me(
     payload: MeUpdateRequest,
     current_user: CurrentUserDep,
     conn: DbDep,
+    ws_manager: WsManagerDep,
 ) -> UserPublic:
-    return auth_service.update_me(
+    updated = auth_service.update_me(
         conn,
         user_id=current_user["id"],
         display_name=payload.display_name,
         accent_color=payload.accent_color,
         avatar_upload_id=payload.avatar_upload_id,
         update_avatar="avatar_upload_id" in payload.model_fields_set,
+        status_note=payload.status_note,
+        update_status_note="status_note" in payload.model_fields_set,
     )
+    await ws_manager.broadcast(
+        event="profile.updated",
+        payload={
+            "user_id": updated.id,
+            "display_name": updated.display_name,
+            "status_note": updated.status_note,
+            "status_updated_at": updated.status_updated_at,
+        },
+    )
+    return updated
 
 
 @router.get("/couple", response_model=CoupleResponse)

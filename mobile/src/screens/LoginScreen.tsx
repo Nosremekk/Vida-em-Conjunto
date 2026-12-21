@@ -48,19 +48,13 @@ export function LoginScreen({ onLoggedIn }: { onLoggedIn: (user: UserPublic) => 
       style={[styles.container, { backgroundColor: colors.bg }]}
     >
       <View style={styles.inner}>
-        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, letterSpacing: 1.4 }]}>
-          CADERNO PRIVADO · ACESSO RESTRITO
-        </Text>
-        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginTop: SPACING.sm }]}>
-          Diário
-        </Text>
         <Text
           style={[
-            TYPOGRAPHY.bodyEditorial,
-            { color: colors.textSecondary, marginTop: SPACING.xs, marginBottom: SPACING.xl },
+            TYPOGRAPHY.display,
+            { color: colors.textPrimary, marginBottom: SPACING.lg },
           ]}
         >
-          Memórias, estante compartilhada, cápsulas do tempo e partidas.
+          Diário
         </Text>
 
         <EditorialCard>

@@ -173,14 +173,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.rowBetween}>
-        <View>
-          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>
-            Estante e Fichas
-          </Text>
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
-            Coleções do casal, planejador e avaliações individuais.
-          </Text>
-        </View>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Estante</Text>
         <View style={[styles.row, { gap: SPACING.sm }]}>
           <EditorialButton
             label="Sortear"

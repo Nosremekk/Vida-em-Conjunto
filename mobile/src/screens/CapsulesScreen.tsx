@@ -114,12 +114,7 @@ export function CapsulesScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.rowBetween}>
-        <View>
-          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Cápsula do Tempo</Text>
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
-            Cartas e fotografias lacradas até a data escolhida.
-          </Text>
-        </View>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Cápsulas</Text>
         <EditorialButton
           label={showForm ? 'Fechar' : 'Lacrar cápsula'}
           variant="secondary"

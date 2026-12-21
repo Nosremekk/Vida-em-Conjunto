@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Feather, Image as ImageIcon, MessageSquare, Send, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Post, PostComment, PostKind, UserPublic, WidgetLatestResponse } from '../api/types';
@@ -23,6 +23,8 @@ import { formatDateTime } from '../utils/format';
 
 export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
   const [posts, setPosts] = useState<Post[]>([]);
   const [widgetLatest, setWidgetLatest] = useState<WidgetLatestResponse | null>(null);
   const [filterKind, setFilterKind] = useState<PostKind | 'all'>('all');
@@ -143,10 +145,13 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Diário e Recados</Text>
-      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginBottom: SPACING.lg }]}>
-        Registros fotográficos do dia a dia e bilhetes rápidos para a tela inicial.
-      </Text>
+      {isDesktop ? (
+        <Text
+          style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}
+        >
+          Diário e Recados
+        </Text>
+      ) : null}
 
       <ErrorBanner message={error} />
 
@@ -200,24 +205,17 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
         </View>
 
         <EditorialInput
-          label={kind === 'note' ? 'Bilhete curto' : 'Entrada de diário'}
           value={body}
           onChangeText={setBody}
           multiline
           numberOfLines={3}
-          placeholder="Escreva uma memória ou deixe um recado..."
-          style={{ minHeight: 84, textAlignVertical: 'top' }}
+          placeholder="Escreva algo..."
+          style={{ minHeight: 80, textAlignVertical: 'top', backgroundColor: colors.bg }}
         />
 
         <Pressable
           onPress={() => setSendToWidget((v) => !v)}
-          style={[
-            styles.toggleRow,
-            {
-              borderColor: sendToWidget ? colors.accent : colors.border,
-              backgroundColor: sendToWidget ? colors.accentSoft : colors.surfaceMuted,
-            },
-          ]}
+          style={styles.toggleRow}
         >
           <View
             style={[
@@ -228,8 +226,8 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
               },
             ]}
           />
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary }]}>
-            Enviar para o widget da tela inicial
+          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
+            Mostrar no widget
           </Text>
         </Pressable>
 
@@ -435,9 +433,7 @@ const styles = StyleSheet.create({
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: RADII.control,
-    padding: SPACING.md,
+    paddingVertical: SPACING.xs,
     marginBottom: SPACING.md,
     gap: SPACING.sm,
   },

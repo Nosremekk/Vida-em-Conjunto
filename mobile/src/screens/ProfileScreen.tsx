@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Updates from 'expo-updates';
-import { Camera, Check, RefreshCw } from 'lucide-react-native';
+import { Camera, Check, LogOut, RefreshCw } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -21,9 +21,11 @@ import { ICON_STROKE_WIDTH, SPACING, TYPOGRAPHY } from '../theme/tokens';
 export function ProfileScreen({
   currentUser,
   onUserUpdated,
+  onLogout,
 }: {
   currentUser: UserPublic;
   onUserUpdated: (user: UserPublic) => void;
+  onLogout: () => void;
 }) {
   const { colors } = useTheme();
   const [displayName, setDisplayName] = useState(currentUser.display_name);
@@ -102,9 +104,8 @@ export function ProfileScreen({
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Perfil</Text>
-      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginBottom: SPACING.lg }]}>
-        Nome exibido e fotografia usada no diário, comentários e widget.
+      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}>
+        Perfil
       </Text>
 
       <ErrorBanner message={error} />
@@ -181,6 +182,15 @@ export function ProfileScreen({
           </View>
         </EditorialCard>
       ) : null}
+
+      <View style={{ marginTop: SPACING.lg }}>
+        <EditorialButton
+          label="Sair da conta"
+          variant="secondary"
+          icon={<LogOut size={16} color={colors.danger} strokeWidth={ICON_STROKE_WIDTH} />}
+          onPress={onLogout}
+        />
+      </View>
     </ScrollView>
   );
 }

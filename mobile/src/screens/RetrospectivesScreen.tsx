@@ -57,12 +57,7 @@ export function RetrospectivesScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, letterSpacing: 1.2 }]}>
-        EDIÇÕES E ÍNDICES DO CASAL
-      </Text>
-      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginTop: 4 }]}>
-        Retrospectivas
-      </Text>
+      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Edições</Text>
 
       <View style={[styles.row, { gap: SPACING.xs, marginVertical: SPACING.lg }]}>
         {PERIODS.map((p) => (

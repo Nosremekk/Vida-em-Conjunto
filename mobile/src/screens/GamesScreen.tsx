@@ -212,9 +212,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Joguinhos</Text>
-      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginBottom: SPACING.lg }]}>
-        Partidas ao vivo ou por turno sincronizadas em tempo real.
+      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}>
+        Jogos
       </Text>
 
       <ErrorBanner message={error} />

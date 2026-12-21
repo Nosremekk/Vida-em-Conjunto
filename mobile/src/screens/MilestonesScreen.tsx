@@ -89,12 +89,7 @@ export function MilestonesScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.rowBetween}>
-        <View>
-          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Datas e Marcos</Text>
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
-            Contadores de dias juntos, aniversários e contagens regressivas.
-          </Text>
-        </View>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Marcos</Text>
         <EditorialButton
           label={showForm ? 'Fechar' : 'Novo marco'}
           variant="secondary"

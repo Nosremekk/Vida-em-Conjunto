@@ -155,14 +155,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.rowBetween}>
-        <View>
-          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>
-            Caderno de Lugares
-          </Text>
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
-            Restaurantes, cafés, parques e viagens para ir ou revisitar.
-          </Text>
-        </View>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Lugares</Text>
         <EditorialButton
           label={showForm ? 'Fechar' : 'Novo lugar'}
           variant="secondary"

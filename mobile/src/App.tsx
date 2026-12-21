@@ -23,13 +23,15 @@ import {
   Feather,
   Gamepad2,
   Lock,
-  LogOut,
   MapPin,
+  MoreHorizontal,
+  User,
+  X,
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
+  Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -40,7 +42,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { api } from './api/client';
 import { UserPublic } from './api/types';
 import { realtime } from './api/ws';
-import { AvatarBadge } from './components/EditorialPrimitives';
+import { AvatarBadge, HairlineDivider } from './components/EditorialPrimitives';
 import { CapsulesScreen } from './screens/CapsulesScreen';
 import { CollectionsScreen } from './screens/CollectionsScreen';
 import { FeedScreen } from './screens/FeedScreen';
@@ -51,7 +53,7 @@ import { PlacesScreen } from './screens/PlacesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { RetrospectivesScreen } from './screens/RetrospectivesScreen';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
-import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, SPACING, TYPOGRAPHY } from './theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
 
 type TabKey =
   | 'feed'
@@ -63,15 +65,32 @@ type TabKey =
   | 'games'
   | 'profile';
 
-const NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon: typeof Feather }[] = [
+const DESKTOP_NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon: typeof Feather }[] =
+  [
+    { key: 'feed', label: 'Diário', Icon: Feather },
+    { key: 'collections', label: 'Estante', Icon: BookOpen },
+    { key: 'places', label: 'Lugares', Icon: MapPin },
+    { key: 'milestones', label: 'Marcos', Icon: Calendar },
+    { key: 'capsules', label: 'Cápsulas', Icon: Lock },
+    { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
+    { key: 'games', label: 'Jogos', Icon: Gamepad2 },
+  ];
+
+const MOBILE_PRIMARY_TABS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
   { key: 'feed', label: 'Diário', Icon: Feather },
   { key: 'collections', label: 'Estante', Icon: BookOpen },
+  { key: 'games', label: 'Jogos', Icon: Gamepad2 },
+  { key: 'capsules', label: 'Cápsulas', Icon: Lock },
+];
+
+const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
   { key: 'places', label: 'Lugares', Icon: MapPin },
   { key: 'milestones', label: 'Marcos', Icon: Calendar },
-  { key: 'capsules', label: 'Cápsulas', Icon: Lock },
   { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
-  { key: 'games', label: 'Jogos', Icon: Gamepad2 },
+  { key: 'profile', label: 'Perfil', Icon: User },
 ];
+
+const MORE_TAB_KEYS = new Set<TabKey>(['places', 'milestones', 'retrospectives', 'profile']);
 
 function AppShell() {
   const { colors } = useTheme();
@@ -82,6 +101,7 @@ function AppShell() {
   const [bootstrapping, setBootstrapping] = useState(true);
   const [user, setUser] = useState<UserPublic | null>(null);
   const [tab, setTab] = useState<TabKey>('feed');
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     api.setOnAuthExpired(() => {
@@ -116,6 +136,7 @@ function AppShell() {
   };
 
   const handleLogout = async () => {
+    setMoreOpen(false);
     realtime.disconnect();
     await api.logout();
     setUser(null);
@@ -124,9 +145,7 @@ function AppShell() {
   if (bootstrapping) {
     return (
       <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-          CARREGANDO CADERNO...
-        </Text>
+        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>CARREGANDO...</Text>
       </View>
     );
   }
@@ -141,6 +160,7 @@ function AppShell() {
   }
 
   const partnerColor = user.role === 'partner_a' ? colors.partnerA : colors.partnerB;
+  const isMoreActive = MORE_TAB_KEYS.has(tab);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
@@ -159,7 +179,7 @@ function AppShell() {
 
           {isDesktop ? (
             <View style={styles.desktopNav}>
-              {NAV_ITEMS.map(({ key, label, Icon }) => {
+              {DESKTOP_NAV_ITEMS.map(({ key, label, Icon }) => {
                 const active = tab === key;
                 return (
                   <Pressable
@@ -167,9 +187,7 @@ function AppShell() {
                     onPress={() => setTab(key)}
                     style={[
                       styles.desktopNavItem,
-                      {
-                        borderBottomColor: active ? colors.accent : 'transparent',
-                      },
+                      { borderBottomColor: active ? colors.accent : 'transparent' },
                     ]}
                   >
                     <Icon
@@ -191,37 +209,26 @@ function AppShell() {
             </View>
           ) : null}
 
-          <View style={styles.headerActions}>
-            <Pressable
-              onPress={() => setTab('profile')}
+          <Pressable
+            onPress={() => setTab('profile')}
+            style={styles.profileTrigger}
+            accessibilityLabel="Abrir perfil"
+          >
+            <AvatarBadge
+              name={user.display_name}
+              avatarUrl={user.avatar_url}
+              accentColor={partnerColor}
+              size={26}
+            />
+            <Text
               style={[
-                styles.profileChip,
-                {
-                  borderColor: tab === 'profile' ? colors.accent : colors.border,
-                  backgroundColor: tab === 'profile' ? colors.accentSoft : colors.bg,
-                },
+                TYPOGRAPHY.monoSmall,
+                { color: tab === 'profile' ? colors.accent : colors.textSecondary },
               ]}
-              accessibilityLabel="Abrir perfil"
             >
-              <AvatarBadge
-                name={user.display_name}
-                avatarUrl={user.avatar_url}
-                accentColor={partnerColor}
-                size={24}
-              />
-              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
-                {user.display_name.toUpperCase()}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => void handleLogout()}
-              style={styles.iconBtn}
-              accessibilityLabel="Sair"
-            >
-              <LogOut size={18} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-            </Pressable>
-          </View>
+              {user.display_name.toUpperCase()}
+            </Text>
+          </Pressable>
         </View>
       </View>
 
@@ -235,7 +242,11 @@ function AppShell() {
           {tab === 'retrospectives' ? <RetrospectivesScreen /> : null}
           {tab === 'games' ? <GamesScreen currentUser={user} /> : null}
           {tab === 'profile' ? (
-            <ProfileScreen currentUser={user} onUserUpdated={setUser} />
+            <ProfileScreen
+              currentUser={user}
+              onUserUpdated={setUser}
+              onLogout={() => void handleLogout()}
+            />
           ) : null}
         </View>
       </View>
@@ -251,12 +262,8 @@ function AppShell() {
             },
           ]}
         >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.mobileTabScroll}
-          >
-            {NAV_ITEMS.map(({ key, label, Icon }) => {
+          <View style={styles.mobileTabRow}>
+            {MOBILE_PRIMARY_TABS.map(({ key, label, Icon }) => {
               const active = tab === key;
               return (
                 <Pressable key={key} onPress={() => setTab(key)} style={styles.tabItem}>
@@ -271,6 +278,7 @@ function AppShell() {
                       {
                         color: active ? colors.accent : colors.textSecondary,
                         marginTop: 4,
+                        fontSize: 10,
                       },
                     ]}
                   >
@@ -279,9 +287,85 @@ function AppShell() {
                 </Pressable>
               );
             })}
-          </ScrollView>
+
+            <Pressable onPress={() => setMoreOpen(true)} style={styles.tabItem}>
+              <MoreHorizontal
+                size={18}
+                color={isMoreActive ? colors.accent : colors.textSecondary}
+                strokeWidth={ICON_STROKE_WIDTH}
+              />
+              <Text
+                style={[
+                  TYPOGRAPHY.monoSmall,
+                  {
+                    color: isMoreActive ? colors.accent : colors.textSecondary,
+                    marginTop: 4,
+                    fontSize: 10,
+                  },
+                ]}
+              >
+                MAIS
+              </Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
+
+      <Modal
+        visible={moreOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMoreOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setMoreOpen(false)}>
+          <Pressable
+            onPress={() => {}}
+            style={[
+              styles.moreSheet,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                paddingBottom: Math.max(insets.bottom, SPACING.lg),
+              },
+            ]}
+          >
+            <View style={styles.sheetHeader}>
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>MAIS</Text>
+              <Pressable onPress={() => setMoreOpen(false)} style={styles.iconBtn}>
+                <X size={18} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+              </Pressable>
+            </View>
+            <HairlineDivider />
+            {MORE_ITEMS.map(({ key, label, Icon }) => {
+              const active = tab === key;
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() => {
+                    setTab(key);
+                    setMoreOpen(false);
+                  }}
+                  style={[styles.moreRow, { borderBottomColor: colors.border }]}
+                >
+                  <Icon
+                    size={18}
+                    color={active ? colors.accent : colors.textPrimary}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                  <Text
+                    style={[
+                      TYPOGRAPHY.bodyUi,
+                      { color: active ? colors.accent : colors.textPrimary },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -352,22 +436,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: 2,
   },
-  headerActions: {
+  profileTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
-  },
-  profileChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 4,
+    gap: 8,
     paddingVertical: 4,
-    paddingHorizontal: 8,
   },
   iconBtn: {
-    padding: 6,
+    padding: 4,
   },
   bodyWrapper: {
     flex: 1,
@@ -384,16 +460,39 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: SPACING.sm,
   },
-  mobileTabScroll: {
-    flexGrow: 1,
-    justifyContent: 'space-around',
-    paddingHorizontal: SPACING.sm,
+  mobileTabRow: {
+    flexDirection: 'row',
+    width: '100%',
   },
   tabItem: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
-    paddingHorizontal: SPACING.md,
-    minWidth: 68,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(31, 30, 28, 0.25)',
+    justifyContent: 'flex-end',
+  },
+  moreSheet: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: RADII.card,
+    borderTopRightRadius: RADII.card,
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.md,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: SPACING.sm,
+  },
+  moreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
   },
 });

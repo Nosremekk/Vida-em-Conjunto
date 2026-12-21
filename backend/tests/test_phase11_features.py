@@ -199,3 +199,27 @@ def test_crossword_daily_dedup_streak_sizes_and_completion(
     assert t1.json()["id"] == t2.json()["id"]
     assert t1.json()["state"]["daily_date"] == today_str
     assert compute_crossword_streak({yesterday_str, today_str}, reference_date=today_str) == 2
+
+
+def test_crossword_bank_high_density_and_real_intersections() -> None:
+    from app.games.crossword_engine import CROSSWORD_BANK, _extract_structure
+
+    for puzzle in CROSSWORD_BANK:
+        struct = _extract_structure(puzzle)
+        sz = struct["size"]
+        density = struct["total_cells"] / (sz * sz)
+        assert density >= 0.65, f"{puzzle['id']} densidade baixa: {density:.2f}"
+        assert len(struct["across_clues"]) >= 3
+        assert len(struct["down_clues"]) >= 3
+
+        across_cells = {
+            (r, c) for cl in struct["across_clues"] for r, c in cl["cells"]
+        }
+        down_cells = {
+            (r, c) for cl in struct["down_clues"] for r, c in cl["cells"]
+        }
+        # Todas as palavras horizontais devem cruzar com pelo menos uma vertical
+        for cl in struct["across_clues"]:
+            assert any((r, c) in down_cells for r, c in cl["cells"]), puzzle["id"]
+        for cl in struct["down_clues"]:
+            assert any((r, c) in across_cells for r, c in cl["cells"]), puzzle["id"]

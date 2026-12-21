@@ -1,11 +1,10 @@
 import { CheckCircle2, Delete, Eye } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '../../theme/ThemeContext';
 import { FONTS, ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../../theme/tokens';
 import { formatDateBr } from '../../utils/format';
-import { TagBadge } from '../EditorialPrimitives';
 
 export interface CrosswordClue {
   number: number;
@@ -68,6 +67,9 @@ export function CrosswordBoard({
   onRevealCell: (row: number, col: number) => void;
 }) {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const isDesktop = width > 768;
+
   const [selected, setSelected] = useState<[number, number] | null>(() => {
     const first = acrossClues[0] ?? downClues[0];
     return first ? [first.row, first.col] : null;
@@ -166,17 +168,17 @@ export function CrosswordBoard({
   };
 
   const hintsRemaining = Math.max(0, maxHints - hintsUsed);
-  const badgeText =
+  const metaLabel =
     mode === 'daily' && dailyDate
-      ? `Diário · ${formatDateBr(dailyDate)}`
-      : `Livre · ${size}x${size} · ${DIFFICULTY_LABELS[difficulty] ?? difficulty}`;
+      ? `DIÁRIA · ${formatDateBr(dailyDate)}`
+      : `LIVRE · ${size}×${size} · ${(DIFFICULTY_LABELS[difficulty] ?? difficulty).toUpperCase()}`;
   const letterFontSize = size >= 9 ? 13 : size >= 7 ? 15 : 18;
 
-  return (
-    <View style={styles.wrapper}>
+  const boardColumn = (
+    <View style={[styles.boardColumn, isDesktop ? styles.boardColumnDesktop : null]}>
       <View style={styles.metaRow}>
-        <TagBadge label={badgeText} tone={mode === 'daily' ? 'accent' : 'neutral'} />
-        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
+        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>{metaLabel}</Text>
+        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
           {filledCount}/{totalCells}
         </Text>
       </View>
@@ -265,141 +267,152 @@ export function CrosswordBoard({
       </View>
 
       {canMove ? (
-        <>
-          <View style={styles.toolbar}>
-            <Pressable
-              disabled={!activeClue}
-              onPress={() => activeClue && onCheckWord(activeDirection, activeClue.number)}
-              style={[
-                styles.toolBtn,
-                { borderColor: colors.borderStrong, backgroundColor: colors.surface },
-              ]}
-            >
-              <CheckCircle2 size={14} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>CONFERIR</Text>
-            </Pressable>
+        <View style={styles.toolbar}>
+          <Pressable
+            disabled={!activeClue}
+            onPress={() => activeClue && onCheckWord(activeDirection, activeClue.number)}
+            style={[
+              styles.toolBtn,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <CheckCircle2 size={13} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, fontSize: 10 }]}>
+              CONFERIR
+            </Text>
+          </Pressable>
 
-            <Pressable
-              disabled={!selected || hintsRemaining <= 0}
-              onPress={() => selected && onRevealCell(selected[0], selected[1])}
-              style={[
-                styles.toolBtn,
-                {
-                  borderColor: colors.borderStrong,
-                  backgroundColor: colors.surface,
-                  opacity: hintsRemaining > 0 ? 1 : 0.45,
-                },
-              ]}
-            >
-              <Eye size={14} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
-                REVELAR {hintsRemaining}/{maxHints}
-              </Text>
-            </Pressable>
+          <Pressable
+            disabled={!selected || hintsRemaining <= 0}
+            onPress={() => selected && onRevealCell(selected[0], selected[1])}
+            style={[
+              styles.toolBtn,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                opacity: hintsRemaining > 0 ? 1 : 0.45,
+              },
+            ]}
+          >
+            <Eye size={13} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, fontSize: 10 }]}>
+              REVELAR {hintsRemaining}/{maxHints}
+            </Text>
+          </Pressable>
 
-            <Pressable
-              disabled={!selected}
-              onPress={() => selected && onSetLetter(selected[0], selected[1], '')}
-              style={[
-                styles.toolBtn,
-                { borderColor: colors.borderStrong, backgroundColor: colors.surface },
-              ]}
-            >
-              <Delete size={14} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>LIMPAR</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.keyboard}>
-            {KEY_ROWS.map((rowKeys, rIdx) => (
-              <View key={rIdx} style={styles.keyRow}>
-                {rowKeys.map((k) => (
-                  <Pressable
-                    key={k}
-                    onPress={() => handleKey(k)}
-                    style={({ pressed }) => [
-                      styles.key,
-                      k === 'BACK' ? { flex: 1.4 } : null,
-                      {
-                        borderColor: colors.borderStrong,
-                        backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
-                      },
-                    ]}
-                  >
-                    {k === 'BACK' ? (
-                      <Delete size={14} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
-                    ) : (
-                      <Text style={[styles.keyText, { color: colors.textPrimary }]}>{k}</Text>
-                    )}
-                  </Pressable>
-                ))}
-              </View>
-            ))}
-          </View>
-        </>
+          <Pressable
+            disabled={!selected}
+            onPress={() => selected && onSetLetter(selected[0], selected[1], '')}
+            style={[
+              styles.toolBtn,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <Delete size={13} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, fontSize: 10 }]}>
+              LIMPAR
+            </Text>
+          </Pressable>
+        </View>
       ) : null}
 
-      <View style={styles.cluesContainer}>
-        <View style={styles.clueCol}>
-          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, marginBottom: 4 }]}>
-            HORIZONTAIS
-          </Text>
-          {acrossClues.map((cl) => {
-            const isActive =
-              activeDirection === 'across' && activeClue?.number === cl.number;
-            return (
-              <Pressable
-                key={`h-${cl.number}`}
-                onPress={() => {
-                  setDirection('across');
-                  setSelected([cl.row, cl.col]);
-                }}
-                style={[
-                  styles.clueRow,
-                  { backgroundColor: isActive ? '#EFEAE0' : 'transparent' },
-                ]}
-              >
-                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, width: 20 }]}>
-                  {cl.number}.
-                </Text>
-                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1, fontSize: 13 }]}>
-                  {cl.clue}
-                </Text>
-              </Pressable>
-            );
-          })}
+      {canMove && !isDesktop ? (
+        <View style={styles.keyboard}>
+          {KEY_ROWS.map((rowKeys, rIdx) => (
+            <View key={rIdx} style={styles.keyRow}>
+              {rowKeys.map((k) => (
+                <Pressable
+                  key={k}
+                  onPress={() => handleKey(k)}
+                  style={({ pressed }) => [
+                    styles.key,
+                    k === 'BACK' ? { flex: 1.4 } : null,
+                    {
+                      borderColor: colors.borderStrong,
+                      backgroundColor: pressed ? colors.surfaceMuted : colors.surface,
+                    },
+                  ]}
+                >
+                  {k === 'BACK' ? (
+                    <Delete size={14} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+                  ) : (
+                    <Text style={[styles.keyText, { color: colors.textPrimary }]}>{k}</Text>
+                  )}
+                </Pressable>
+              ))}
+            </View>
+          ))}
         </View>
+      ) : null}
+    </View>
+  );
 
-        <View style={styles.clueCol}>
-          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, marginBottom: 4 }]}>
-            VERTICAIS
-          </Text>
-          {downClues.map((cl) => {
-            const isActive =
-              activeDirection === 'down' && activeClue?.number === cl.number;
-            return (
-              <Pressable
-                key={`v-${cl.number}`}
-                onPress={() => {
-                  setDirection('down');
-                  setSelected([cl.row, cl.col]);
-                }}
-                style={[
-                  styles.clueRow,
-                  { backgroundColor: isActive ? '#EFEAE0' : 'transparent' },
-                ]}
-              >
-                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, width: 20 }]}>
-                  {cl.number}.
-                </Text>
-                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1, fontSize: 13 }]}>
-                  {cl.clue}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+  const cluesColumn = (
+    <View style={[styles.cluesContainer, isDesktop ? styles.cluesDesktop : null]}>
+      <View style={styles.clueCol}>
+        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, marginBottom: 4 }]}>
+          HORIZONTAIS
+        </Text>
+        {acrossClues.map((cl) => {
+          const isActive = activeDirection === 'across' && activeClue?.number === cl.number;
+          return (
+            <Pressable
+              key={`h-${cl.number}`}
+              onPress={() => {
+                setDirection('across');
+                setSelected([cl.row, cl.col]);
+              }}
+              style={[
+                styles.clueRow,
+                { backgroundColor: isActive ? '#EFEAE0' : 'transparent' },
+              ]}
+            >
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, width: 22 }]}>
+                {cl.number}.
+              </Text>
+              <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1, fontSize: 13 }]}>
+                {cl.clue}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
+
+      <View style={styles.clueCol}>
+        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, marginBottom: 4 }]}>
+          VERTICAIS
+        </Text>
+        {downClues.map((cl) => {
+          const isActive = activeDirection === 'down' && activeClue?.number === cl.number;
+          return (
+            <Pressable
+              key={`v-${cl.number}`}
+              onPress={() => {
+                setDirection('down');
+                setSelected([cl.row, cl.col]);
+              }}
+              style={[
+                styles.clueRow,
+                { backgroundColor: isActive ? '#EFEAE0' : 'transparent' },
+              ]}
+            >
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, width: 22 }]}>
+                {cl.number}.
+              </Text>
+              <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1, fontSize: 13 }]}>
+                {cl.clue}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={[styles.wrapper, isDesktop ? styles.desktopSplit : null]}>
+      {boardColumn}
+      {cluesColumn}
     </View>
   );
 }
@@ -407,14 +420,28 @@ export function CrosswordBoard({
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
+    alignSelf: 'center',
+  },
+  desktopSplit: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACING.xl,
+  },
+  boardColumn: {
+    width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
+  },
+  boardColumnDesktop: {
+    width: 360,
+    flexShrink: 0,
+    alignSelf: 'flex-start',
   },
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.xs,
   },
   activeClueBar: {
     flexDirection: 'row',
@@ -465,17 +492,17 @@ const styles = StyleSheet.create({
   toolbar: {
     flexDirection: 'row',
     gap: 6,
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm,
   },
   toolBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
     borderWidth: 1,
     borderRadius: RADII.control,
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 4,
   },
   keyboard: {
@@ -502,6 +529,10 @@ const styles = StyleSheet.create({
   cluesContainer: {
     marginTop: SPACING.lg,
     gap: SPACING.md,
+  },
+  cluesDesktop: {
+    marginTop: 0,
+    flex: 1,
   },
   clueCol: {
     gap: 2,

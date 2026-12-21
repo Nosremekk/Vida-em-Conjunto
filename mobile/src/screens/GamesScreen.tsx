@@ -90,6 +90,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [partner, setPartner] = useState<UserPublic | null>(null);
   const [activeGame, setActiveGame] = useState<GameDetail | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showCwConfig, setShowCwConfig] = useState(false);
   const [cwSize, setCwSize] = useState<5 | 7 | 9>(5);
   const [cwDifficulty, setCwDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
   const [sharedTermoIds, setSharedTermoIds] = useState<Record<string, boolean>>({});
@@ -600,6 +601,25 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
     return null;
   };
 
+  const formatGameVariantBadge = (g: Game): string | null => {
+    if (g.game_type === 'crossword') {
+      if (g.state.mode === 'daily' && typeof g.state.daily_date === 'string') {
+        return `Diária · ${formatDateBr(g.state.daily_date).slice(0, 5)}`;
+      }
+      const sz = Number(g.state.size ?? 5);
+      const diffRaw = String(g.state.difficulty ?? 'medio');
+      const diff = diffRaw === 'facil' ? 'Fácil' : diffRaw === 'dificil' ? 'Difícil' : 'Médio';
+      return `Livre · ${sz}×${sz} · ${diff}`;
+    }
+    if (g.game_type === 'termo') {
+      if (g.state.mode === 'daily' && typeof g.state.daily_date === 'string') {
+        return `Diário · ${formatDateBr(g.state.daily_date).slice(0, 5)}`;
+      }
+      return 'Livre';
+    }
+    return null;
+  };
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -628,10 +648,19 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 label={GAME_LABELS[activeGame.game_type] ?? activeGame.game_type}
                 tone="accent"
               />
-              <TagBadge
-                label={
-                  activeGame.status === 'active'
-                    ? COOP_GAME_TYPES.has(activeGame.game_type)
+              {activeGame.status !== 'active' ? (
+                <TagBadge
+                  label={
+                    (activeGame.termination_reason &&
+                      REASON_LABELS[activeGame.termination_reason]) ||
+                    STATUS_LABELS[activeGame.status]
+                  }
+                  tone="success"
+                />
+              ) : activeGame.game_type === 'crossword' || activeGame.game_type === 'termo' ? null : (
+                <TagBadge
+                  label={
+                    COOP_GAME_TYPES.has(activeGame.game_type)
                       ? 'Cooperativo'
                       : activeGame.game_type === 'battleship' &&
                           activeGame.state.phase === 'setup'
@@ -639,12 +668,10 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                         : activeGame.turn_user_id === currentUser.id
                           ? 'Sua vez'
                           : 'Aguardando parceiro'
-                    : (activeGame.termination_reason &&
-                        REASON_LABELS[activeGame.termination_reason]) ||
-                      STATUS_LABELS[activeGame.status]
-                }
-                tone={activeGame.status === 'active' ? 'neutral' : 'success'}
-              />
+                  }
+                  tone="neutral"
+                />
+              )}
             </View>
             <EditorialButton
               label="Fechar"
@@ -689,6 +716,193 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         </EditorialCard>
       ) : null}
 
+      {/* 1. Jogos do Dia */}
+      <EditorialCard style={{ marginBottom: SPACING.lg }}>
+        <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
+          JOGOS DO DIA
+        </Text>
+        <View style={styles.dailyRow}>
+          <Pressable
+            onPress={() => void handleCreateGame('crossword', { mode: 'daily' })}
+            style={({ pressed }) => [
+              styles.dailyCard,
+              {
+                borderColor: colors.accent,
+                backgroundColor: pressed ? colors.accentSoft : colors.surface,
+              },
+            ]}
+          >
+            <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>
+              Cruzadas do Dia
+            </Text>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, marginTop: 4 }]}>
+              SEQUÊNCIA {crosswordStreak}D
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => void handleCreateGame('termo', { mode: 'daily' })}
+            style={({ pressed }) => [
+              styles.dailyCard,
+              {
+                borderColor: colors.accent,
+                backgroundColor: pressed ? colors.accentSoft : colors.surface,
+              },
+            ]}
+          >
+            <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>Termo do Dia</Text>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, marginTop: 4 }]}>
+              SEQUÊNCIA {termoStreak}D
+            </Text>
+          </Pressable>
+        </View>
+      </EditorialCard>
+
+      {/* 2. Em andamento */}
+      {activeGames.length > 0 ? (
+        <View style={{ marginBottom: SPACING.lg }}>
+          <Text
+            style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}
+          >
+            EM ANDAMENTO ({activeGames.length})
+          </Text>
+          {activeGames.map((g) => {
+            const isMyTurn = g.turn_user_id === currentUser.id;
+            const variantBadge = formatGameVariantBadge(g);
+            const turnBadge = COOP_GAME_TYPES.has(g.game_type)
+              ? variantBadge
+              : g.game_type === 'battleship' && g.state.phase === 'setup'
+                ? 'Preparação'
+                : isMyTurn
+                  ? 'Sua vez'
+                  : 'Vez do parceiro';
+            return (
+              <Pressable
+                key={g.id}
+                onPress={() => void loadDetail(g.id)}
+                style={{ marginBottom: SPACING.sm }}
+              >
+                <EditorialCard accentBorder={activeGame?.id === g.id}>
+                  <View style={styles.rowBetween}>
+                    <View style={[styles.row, { gap: SPACING.sm }]}>
+                      <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
+                      {turnBadge ? (
+                        <TagBadge
+                          label={turnBadge}
+                          tone={
+                            isMyTurn ||
+                            (g.state.mode === 'daily' &&
+                              (g.game_type === 'termo' || g.game_type === 'crossword'))
+                              ? 'accent'
+                              : 'neutral'
+                          }
+                        />
+                      ) : null}
+                    </View>
+                    <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                      {g.mode === 'live' ? 'AO VIVO' : 'POR TURNO'}
+                    </Text>
+                  </View>
+                </EditorialCard>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {/* 3. Iniciar nova partida */}
+      <EditorialCard style={{ marginBottom: SPACING.lg }}>
+        <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
+          INICIAR NOVA PARTIDA
+        </Text>
+        <View style={[styles.row, { gap: SPACING.sm }]}>
+          {gameTypes.map((gt) =>
+            gt.game_type === 'termo' ? (
+              <EditorialButton
+                key="termo-free"
+                label="Termo Livre"
+                variant="secondary"
+                icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                onPress={() => void handleCreateGame('termo', { mode: 'free' })}
+              />
+            ) : gt.game_type === 'crossword' ? (
+              <EditorialButton
+                key="crossword-free"
+                label="Cruzadas Livre"
+                variant={showCwConfig ? 'primary' : 'secondary'}
+                icon={
+                  <Plus
+                    size={15}
+                    color={showCwConfig ? colors.onAccent : colors.textPrimary}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                }
+                onPress={() => setShowCwConfig((v) => !v)}
+              />
+            ) : (
+              <EditorialButton
+                key={gt.game_type}
+                label={gt.display_name}
+                variant="secondary"
+                icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                onPress={() => void handleCreateGame(gt.game_type)}
+              />
+            ),
+          )}
+        </View>
+
+        {showCwConfig ? (
+          <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
+            {([5, 7, 9] as const).map((sz) => (
+              <Pressable
+                key={sz}
+                onPress={() => setCwSize(sz)}
+                style={[
+                  styles.miniPill,
+                  {
+                    borderColor: cwSize === sz ? colors.accent : colors.border,
+                    backgroundColor: cwSize === sz ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {sz}×{sz}
+                </Text>
+              </Pressable>
+            ))}
+            {(['facil', 'medio', 'dificil'] as const).map((diff) => (
+              <Pressable
+                key={diff}
+                onPress={() => setCwDifficulty(diff)}
+                style={[
+                  styles.miniPill,
+                  {
+                    borderColor: cwDifficulty === diff ? colors.accent : colors.border,
+                    backgroundColor: cwDifficulty === diff ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {diff === 'facil' ? 'FÁCIL' : diff === 'medio' ? 'MÉDIO' : 'DIFÍCIL'}
+                </Text>
+              </Pressable>
+            ))}
+            <EditorialButton
+              label="Iniciar"
+              onPress={() => {
+                setShowCwConfig(false);
+                void handleCreateGame('crossword', {
+                  mode: 'free',
+                  size: cwSize,
+                  difficulty: cwDifficulty,
+                });
+              }}
+            />
+          </View>
+        ) : null}
+      </EditorialCard>
+
+      {/* 4. Placar e Estatísticas */}
       <EditorialCard style={{ marginBottom: SPACING.lg }}>
         <View style={styles.rowBetween}>
           <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
@@ -766,186 +980,60 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         </View>
       </EditorialCard>
 
-      <EditorialCard style={{ marginBottom: SPACING.lg }}>
-        <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
-          INICIAR NOVA PARTIDA
-        </Text>
-        <View style={[styles.row, { gap: SPACING.sm }]}>
-          {gameTypes.map((gt) =>
-            gt.game_type === 'termo' ? (
-              <React.Fragment key={gt.game_type}>
-                <EditorialButton
-                  label="Termo do Dia"
-                  variant="primary"
-                  icon={<Plus size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
-                  onPress={() => void handleCreateGame('termo', { mode: 'daily' })}
-                />
-                <EditorialButton
-                  label="Termo Livre"
-                  variant="secondary"
-                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-                  onPress={() => void handleCreateGame('termo', { mode: 'free' })}
-                />
-              </React.Fragment>
-            ) : gt.game_type === 'crossword' ? (
-              <React.Fragment key={gt.game_type}>
-                <EditorialButton
-                  label="Cruzadas do Dia"
-                  variant="primary"
-                  icon={<Plus size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
-                  onPress={() => void handleCreateGame('crossword', { mode: 'daily' })}
-                />
-                <EditorialButton
-                  label={`Cruzadas ${cwSize}x${cwSize}`}
-                  variant="secondary"
-                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-                  onPress={() =>
-                    void handleCreateGame('crossword', {
-                      mode: 'free',
-                      size: cwSize,
-                      difficulty: cwDifficulty,
-                    })
-                  }
-                />
-              </React.Fragment>
-            ) : (
-              <EditorialButton
-                key={gt.game_type}
-                label={gt.display_name}
-                variant="secondary"
-                icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-                onPress={() => void handleCreateGame(gt.game_type)}
-              />
-            ),
-          )}
-        </View>
-
-        <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
-          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>CRUZADAS LIVRES:</Text>
-          {([5, 7, 9] as const).map((sz) => (
-            <Pressable
-              key={sz}
-              onPress={() => setCwSize(sz)}
-              style={[
-                styles.miniPill,
-                {
-                  borderColor: cwSize === sz ? colors.accent : colors.border,
-                  backgroundColor: cwSize === sz ? colors.accentSoft : colors.surface,
-                },
-              ]}
-            >
-              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
-                {sz}x{sz}
-              </Text>
-            </Pressable>
-          ))}
-          {(['facil', 'medio', 'dificil'] as const).map((diff) => (
-            <Pressable
-              key={diff}
-              onPress={() => setCwDifficulty(diff)}
-              style={[
-                styles.miniPill,
-                {
-                  borderColor: cwDifficulty === diff ? colors.accent : colors.border,
-                  backgroundColor: cwDifficulty === diff ? colors.accentSoft : colors.surface,
-                },
-              ]}
-            >
-              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
-                {diff === 'facil' ? 'FÁCIL' : diff === 'medio' ? 'MÉDIO' : 'DIFÍCIL'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </EditorialCard>
-
       {games.length === 0 ? (
         <EmptyState
           icon={<Gamepad2 size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="Nenhuma partida iniciada."
         />
-      ) : (
-        <>
-          {activeGames.map((g) => {
-            const isMyTurn = g.turn_user_id === currentUser.id;
-            const statusLabel = COOP_GAME_TYPES.has(g.game_type)
-              ? g.game_type === 'termo' && g.state.mode === 'daily'
-                ? 'Diário'
-                : 'Cooperativo'
-              : g.game_type === 'battleship' && g.state.phase === 'setup'
-                ? 'Preparação'
-                : isMyTurn
-                  ? 'Sua vez'
-                  : 'Vez do parceiro';
-            return (
-              <Pressable
-                key={g.id}
-                onPress={() => void loadDetail(g.id)}
-                style={{ marginBottom: SPACING.sm }}
-              >
-                <EditorialCard accentBorder={activeGame?.id === g.id}>
-                  <View style={styles.rowBetween}>
-                    <View style={[styles.row, { gap: SPACING.sm }]}>
-                      <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
-                      <TagBadge label={statusLabel} tone={isMyTurn ? 'accent' : 'neutral'} />
-                    </View>
-                    <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-                      {g.mode === 'live' ? 'AO VIVO' : 'POR TURNO'}
-                    </Text>
-                  </View>
-                </EditorialCard>
-              </Pressable>
-            );
-          })}
+      ) : finishedGames.length > 0 ? (
+        <View>
+          <EditorialButton
+            label={
+              showHistory
+                ? `Ocultar histórico (${finishedGames.length})`
+                : `Ver histórico (${finishedGames.length})`
+            }
+            variant="secondary"
+            icon={
+              showHistory ? (
+                <ChevronUp size={16} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+              ) : (
+                <ChevronDown
+                  size={16}
+                  color={colors.textSecondary}
+                  strokeWidth={ICON_STROKE_WIDTH}
+                />
+              )
+            }
+            onPress={() => setShowHistory((v) => !v)}
+          />
 
-          {finishedGames.length > 0 ? (
-            <View style={{ marginTop: activeGames.length > 0 ? SPACING.md : 0 }}>
-              <EditorialButton
-                label={
-                  showHistory
-                    ? `Ocultar histórico (${finishedGames.length})`
-                    : `Ver histórico (${finishedGames.length})`
-                }
-                variant="secondary"
-                icon={
-                  showHistory ? (
-                    <ChevronUp size={16} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-                  ) : (
-                    <ChevronDown size={16} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-                  )
-                }
-                onPress={() => setShowHistory((v) => !v)}
-              />
-
-              {showHistory ? (
-                <View style={{ marginTop: SPACING.sm }}>
-                  {finishedGames.map((g) => (
-                    <Pressable
-                      key={g.id}
-                      onPress={() => void loadDetail(g.id)}
-                      style={{ marginBottom: SPACING.sm }}
-                    >
-                      <EditorialCard accentBorder={activeGame?.id === g.id}>
-                        <View style={styles.rowBetween}>
-                          <View style={[styles.row, { gap: SPACING.sm }]}>
-                            <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
-                            <TagBadge label={STATUS_LABELS[g.status]} tone="neutral" />
-                          </View>
-                          {g.game_type === 'termo' && typeof g.state.daily_date === 'string' ? (
-                            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-                              {formatDateBr(g.state.daily_date)}
-                            </Text>
-                          ) : null}
+          {showHistory ? (
+            <View style={{ marginTop: SPACING.sm }}>
+              {finishedGames.map((g) => {
+                const variantBadge = formatGameVariantBadge(g);
+                return (
+                  <Pressable
+                    key={g.id}
+                    onPress={() => void loadDetail(g.id)}
+                    style={{ marginBottom: SPACING.sm }}
+                  >
+                    <EditorialCard accentBorder={activeGame?.id === g.id}>
+                      <View style={styles.rowBetween}>
+                        <View style={[styles.row, { gap: SPACING.sm }]}>
+                          <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
+                          {variantBadge ? <TagBadge label={variantBadge} tone="neutral" /> : null}
+                          <TagBadge label={STATUS_LABELS[g.status]} tone="neutral" />
                         </View>
-                      </EditorialCard>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
+                      </View>
+                    </EditorialCard>
+                  </Pressable>
+                );
+              })}
             </View>
           ) : null}
-        </>
-      )}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -1016,5 +1104,17 @@ const styles = StyleSheet.create({
     borderRadius: RADII.badge,
     paddingHorizontal: 7,
     paddingVertical: 3,
+  },
+  dailyRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  dailyCard: {
+    flex: 1,
+    minWidth: 140,
+    borderWidth: 1,
+    borderRadius: RADII.card,
+    padding: SPACING.md,
   },
 });

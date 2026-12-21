@@ -131,27 +131,27 @@ export function CapsulesScreen() {
             label="Título público"
             value={title}
             onChangeText={setTitle}
-            placeholder="Ex.: Para o nosso próximo aniversário"
+            placeholder=""
           />
           <EditorialInput
             label="Dica pública (opcional)"
             value={teaser}
             onChangeText={setTeaser}
-            placeholder="Frase visível enquanto a cápsula estiver fechada"
+            placeholder=""
           />
           <EditorialInput
             label="Liberar em (YYYY-MM-DD)"
             value={releaseDate}
             onChangeText={setReleaseDate}
             mono
-            placeholder="2027-06-15"
+            placeholder=""
           />
           <EditorialInput
             label="Conteúdo privado (oculto até a data)"
             value={payloadText}
             onChangeText={setPayloadText}
             multiline
-            placeholder="Escreva a carta que só poderá ser lida no futuro..."
+            placeholder=""
             style={{ minHeight: 96, textAlignVertical: 'top' }}
           />
           <View style={[styles.row, { gap: SPACING.sm }]}>

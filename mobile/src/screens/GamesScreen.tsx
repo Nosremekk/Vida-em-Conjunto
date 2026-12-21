@@ -1,5 +1,5 @@
 import { Flag, Gamepad2, Plus } from 'lucide-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
@@ -15,7 +15,6 @@ import {
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { CheckersBoard } from '../components/games/CheckersBoard';
-import { Connect4Board } from '../components/games/Connect4Board';
 import { QuizGameView } from '../components/games/QuizGameView';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
 import { useTheme } from '../theme/ThemeContext';
@@ -24,23 +23,51 @@ import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 const GAME_LABELS: Record<string, string> = {
   chess: 'Xadrez',
   tictactoe: 'Jogo da Velha',
-  connect4: 'Ligar 4',
   checkers: 'Dama',
   quiz: 'Quiz do Casal',
+};
+
+const ALLOWED_GAME_TYPES = new Set(['chess', 'tictactoe', 'checkers', 'quiz']);
+
+const STATUS_LABELS: Record<Game['status'], string> = {
+  active: 'Em andamento',
+  finished: 'Encerrada',
+  draw: 'Empate',
+  resigned: 'Desistência',
+  aborted: 'Cancelada',
+};
+
+const REASON_LABELS: Record<string, string> = {
+  checkmate: 'Xeque-mate',
+  resignation: 'Desistência',
+  stalemate: 'Afogamento',
+  insufficient_material: 'Material insuficiente',
+  repetition: 'Repetição',
+  fifty_moves: 'Regra dos 50 lances',
+  three_in_a_row: 'Encerrada',
+  no_legal_moves: 'Sem lances',
+  target_score_reached: 'Encerrada',
+  draw: 'Empate',
 };
 
 export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const { colors } = useTheme();
   const [gameTypes, setGameTypes] = useState<GameTypeInfo[]>([]);
   const [games, setGames] = useState<Game[]>([]);
+  const [partner, setPartner] = useState<UserPublic | null>(null);
   const [activeGame, setActiveGame] = useState<GameDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
     try {
-      const [typesRes, gamesRes] = await Promise.all([api.listGameTypes(), api.listGames()]);
-      setGameTypes(typesRes);
-      setGames(gamesRes.items);
+      const [typesRes, gamesRes, meRes] = await Promise.all([
+        api.listGameTypes(),
+        api.listGames({ limit: 100 }),
+        api.getMe(),
+      ]);
+      setGameTypes(typesRes.filter((t) => ALLOWED_GAME_TYPES.has(t.game_type)));
+      setGames(gamesRes.items.filter((g) => ALLOWED_GAME_TYPES.has(g.game_type)));
+      setPartner(meRes.partner);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar jogos.');
     }
@@ -71,6 +98,47 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       }
     });
   }, [activeGame, loadDetail, loadList]);
+
+  const partnerA = currentUser.role === 'partner_a' ? currentUser : partner;
+  const partnerB = currentUser.role === 'partner_b' ? currentUser : partner;
+
+  const stats = useMemo(() => {
+    let activeCount = 0;
+    let finishedCount = 0;
+    let winsA = 0;
+    let winsB = 0;
+    let draws = 0;
+
+    const byType: Record<string, { total: number; winsA: number; winsB: number; draws: number }> = {
+      chess: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      checkers: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      tictactoe: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      quiz: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+    };
+
+    for (const g of games) {
+      const bucket = byType[g.game_type];
+      if (g.status === 'active') {
+        activeCount += 1;
+        continue;
+      }
+      finishedCount += 1;
+      if (bucket) bucket.total += 1;
+
+      if (g.status === 'draw') {
+        draws += 1;
+        if (bucket) bucket.draws += 1;
+      } else if (partnerA && g.winner_user_id === partnerA.id) {
+        winsA += 1;
+        if (bucket) bucket.winsA += 1;
+      } else if (partnerB && g.winner_user_id === partnerB.id) {
+        winsB += 1;
+        if (bucket) bucket.winsB += 1;
+      }
+    }
+
+    return { activeCount, finishedCount, winsA, winsB, draws, byType };
+  }, [games, partnerA, partnerB]);
 
   const handleCreateGame = async (gameType: string) => {
     setError(null);
@@ -164,20 +232,6 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
-    if (activeGame.game_type === 'connect4') {
-      const board = (activeGame.state.board as (string | null)[][] | undefined) ?? [];
-      const winningCells =
-        (activeGame.state.winning_cells as number[][] | null | undefined) ?? null;
-      return (
-        <Connect4Board
-          board={board}
-          winningCells={winningCells}
-          canMove={isMyTurn}
-          onSelectColumn={(column) => void handleSubmitMove({ column })}
-        />
-      );
-    }
-
     if (activeGame.game_type === 'checkers') {
       const board = (activeGame.state.board as (string | null)[][] | undefined) ?? [];
       const mySide: 'red' | 'black' = activeGame.players.black === currentUser.id ? 'black' : 'red';
@@ -203,11 +257,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
-    return (
-      <Text style={[TYPOGRAPHY.mono, { color: colors.textSecondary }]}>
-        {JSON.stringify(activeGame.state, null, 2)}
-      </Text>
-    );
+    return null;
   };
 
   return (
@@ -232,7 +282,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                     ? activeGame.turn_user_id === currentUser.id
                       ? 'Sua vez'
                       : 'Aguardando parceiro'
-                    : activeGame.termination_reason ?? activeGame.status
+                    : (activeGame.termination_reason &&
+                        REASON_LABELS[activeGame.termination_reason]) ||
+                      STATUS_LABELS[activeGame.status]
                 }
                 tone={activeGame.status === 'active' ? 'neutral' : 'success'}
               />
@@ -261,6 +313,61 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       ) : null}
 
       <EditorialCard style={{ marginBottom: SPACING.lg }}>
+        <View style={styles.rowBetween}>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+            PLACAR E ESTATÍSTICAS
+          </Text>
+          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+            {stats.finishedCount} ENCERRADAS · {stats.activeCount} EM ANDAMENTO
+          </Text>
+        </View>
+
+        <View style={[styles.scoreboardRow, { borderColor: colors.border }]}>
+          <View style={styles.scoreBlock}>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerA }]}>
+              {(partnerA?.display_name ?? 'PARCEIRO A').toUpperCase()}
+            </Text>
+            <Text style={[TYPOGRAPHY.title, { color: colors.partnerA, marginTop: 2 }]}>
+              {stats.winsA}
+            </Text>
+          </View>
+          <View style={styles.scoreBlock}>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>EMPATES</Text>
+            <Text style={[TYPOGRAPHY.title, { color: colors.textSecondary, marginTop: 2 }]}>
+              {stats.draws}
+            </Text>
+          </View>
+          <View style={styles.scoreBlock}>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerB }]}>
+              {(partnerB?.display_name ?? 'PARCEIRO B').toUpperCase()}
+            </Text>
+            <Text style={[TYPOGRAPHY.title, { color: colors.partnerB, marginTop: 2 }]}>
+              {stats.winsB}
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ marginTop: SPACING.md }}>
+          {(['chess', 'checkers', 'tictactoe', 'quiz'] as const).map((typeKey) => {
+            const b = stats.byType[typeKey];
+            return (
+              <View
+                key={typeKey}
+                style={[styles.breakdownRow, { borderTopColor: colors.border }]}
+              >
+                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary }]}>
+                  {GAME_LABELS[typeKey]}
+                </Text>
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
+                  {b.winsA} – {b.draws} – {b.winsB}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </EditorialCard>
+
+      <EditorialCard style={{ marginBottom: SPACING.lg }}>
         <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
           INICIAR NOVA PARTIDA
         </Text>
@@ -281,11 +388,17 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         <EmptyState
           icon={<Gamepad2 size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="Nenhuma partida iniciada."
-          subtitle="Escolha um jogo acima para convidar seu parceiro."
+          subtitle="Escolha um jogo acima para começar."
         />
       ) : (
         games.map((g) => {
           const isMyTurn = g.status === 'active' && g.turn_user_id === currentUser.id;
+          const statusLabel =
+            g.status === 'active'
+              ? isMyTurn
+                ? 'Sua vez'
+                : 'Vez do parceiro'
+              : STATUS_LABELS[g.status];
           return (
             <Pressable
               key={g.id}
@@ -296,20 +409,13 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 <View style={styles.rowBetween}>
                   <View style={[styles.row, { gap: SPACING.sm }]}>
                     <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
-                    <TagBadge
-                      label={
-                        g.status === 'active'
-                          ? isMyTurn
-                            ? 'Sua vez'
-                            : 'Vez do parceiro'
-                          : g.status
-                      }
-                      tone={isMyTurn ? 'accent' : 'neutral'}
-                    />
+                    <TagBadge label={statusLabel} tone={isMyTurn ? 'accent' : 'neutral'} />
                   </View>
-                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-                    {g.mode.toUpperCase()}
-                  </Text>
+                  {g.status === 'active' ? (
+                    <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                      {g.mode === 'live' ? 'AO VIVO' : 'POR TURNO'}
+                    </Text>
+                  ) : null}
                 </View>
               </EditorialCard>
             </Pressable>
@@ -334,6 +440,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  scoreboardRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.md,
+  },
+  scoreBlock: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    paddingVertical: 7,
   },
   pgnBox: {
     borderWidth: 1,

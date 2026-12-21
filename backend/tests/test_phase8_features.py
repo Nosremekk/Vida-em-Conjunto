@@ -154,12 +154,13 @@ def test_places_crud_filters_and_partner_403(
     assert filtered.json()[0]["id"] == place_id
 
 
-def test_all_five_game_types_registered(
+def test_all_four_game_types_registered(
     client: TestClient,
     headers_a: dict[str, str],
 ) -> None:
     types = {t["game_type"] for t in client.get("/api/v1/games/types", headers=headers_a).json()}
-    assert {"chess", "tictactoe", "connect4", "checkers", "quiz"}.issubset(types)
+    assert {"chess", "tictactoe", "checkers", "quiz"}.issubset(types)
+    assert "connect4" not in types
 
 
 def test_tictactoe_win_flow(
@@ -192,40 +193,6 @@ def test_tictactoe_win_flow(
     assert last["status"] == "finished"
     assert last["winner_user_id"] == x_id
     assert last["state"]["winning_line"] == [0, 1, 2]
-
-
-def test_connect4_gravity_and_vertical_win(
-    client: TestClient,
-    headers_a: dict[str, str],
-    headers_b: dict[str, str],
-) -> None:
-    g = client.post(
-        "/api/v1/games",
-        headers=headers_a,
-        json={"game_type": "connect4", "mode": "async"},
-    ).json()
-    gid = g["id"]
-    a_id = g["players"]["A"]
-
-    seq = [
-        (headers_a, 0),
-        (headers_b, 1),
-        (headers_a, 0),
-        (headers_b, 1),
-        (headers_a, 0),
-        (headers_b, 1),
-        (headers_a, 0),
-    ]
-    last = None
-    for hdrs, col in seq:
-        r = client.post(f"/api/v1/games/{gid}/moves", headers=hdrs, json={"move": {"column": col}})
-        assert r.status_code == 200
-        last = r.json()
-
-    assert last is not None
-    assert last["status"] == "finished"
-    assert last["winner_user_id"] == a_id
-    assert len(last["state"]["winning_cells"]) == 4
 
 
 def test_checkers_simple_move_and_mandatory_capture(

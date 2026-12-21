@@ -93,21 +93,21 @@ export function QuizGameView({
             label="Pergunta"
             value={question}
             onChangeText={setQuestion}
-            placeholder="Ex.: Qual foi o prato do nosso primeiro jantar?"
+            placeholder=""
           />
           <EditorialInput
             label="Alternativas (opcional, 2 a 4 linhas)"
             value={optionsText}
             onChangeText={setOptionsText}
             multiline
-            placeholder={'Lasanha\nRisoto\nPizza'}
+            placeholder=""
             style={{ minHeight: 72, textAlignVertical: 'top' }}
           />
           <EditorialInput
             label="Resposta correta secreta (oculta até o parceiro responder)"
             value={correctAnswer}
             onChangeText={setCorrectAnswer}
-            placeholder="Digite a resposta exata"
+            placeholder=""
           />
           <EditorialButton label="Enviar pergunta" onPress={handleAsk} />
         </View>
@@ -150,7 +150,7 @@ export function QuizGameView({
                   label="Sua resposta"
                   value={answerDraft}
                   onChangeText={setAnswerDraft}
-                  placeholder="Digite sua resposta..."
+                  placeholder=""
                 />
                 <EditorialButton label="Responder" onPress={() => handleAnswer(answerDraft)} />
               </View>

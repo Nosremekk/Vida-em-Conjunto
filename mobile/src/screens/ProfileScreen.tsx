@@ -146,7 +146,7 @@ export function ProfileScreen({
           label="Nome exibido"
           value={displayName}
           onChangeText={setDisplayName}
-          placeholder="Seu nome no caderno"
+          placeholder=""
         />
 
         <EditorialButton

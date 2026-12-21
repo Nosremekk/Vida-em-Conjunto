@@ -234,7 +234,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
             label="Nome da coleção"
             value={colName}
             onChangeText={setColName}
-            placeholder="Ex.: Melhores piadas do mês"
+            placeholder=""
           />
           <View style={[styles.row, { gap: SPACING.xs, marginBottom: SPACING.md }]}>
             {(['custom', 'movie', 'book', 'album', 'place', 'joke', 'quote'] as CollectionKind[]).map(
@@ -318,13 +318,13 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
             label="Título"
             value={itemTitle}
             onChangeText={setItemTitle}
-            placeholder="Nome da obra, lugar ou ideia"
+            placeholder=""
           />
           <EditorialInput
             label="Subtítulo / Autor / Diretor"
             value={itemSubtitle}
             onChangeText={setItemSubtitle}
-            placeholder="Opcional"
+            placeholder=""
           />
           <View style={[styles.row, { gap: SPACING.sm, marginBottom: SPACING.md }]}>
             {(['planejado', 'em_andamento', 'concluido'] as ItemStatus[]).map((st) => (
@@ -442,14 +442,14 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                   onChangeText={setMyRating}
                   keyboardType="decimal-pad"
                   mono
-                  placeholder="9.0"
+                  placeholder=""
                 />
                 <EditorialInput
                   label="Sua resenha"
                   value={myReview}
                   onChangeText={setMyReview}
                   multiline
-                  placeholder="Impressões sobre a obra..."
+                  placeholder=""
                 />
                 <View style={[styles.row, { gap: SPACING.sm }]}>
                   <EditorialButton

@@ -175,13 +175,13 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
             label="Nome do lugar"
             value={name}
             onChangeText={setName}
-            placeholder="Ex.: Cafeteria do Mirante"
+            placeholder=""
           />
           <EditorialInput
             label="Bairro / Cidade (opcional)"
             value={locationText}
             onChangeText={setLocationText}
-            placeholder="Ex.: Pinheiros, São Paulo"
+            placeholder=""
           />
           <View style={[styles.row, { gap: SPACING.xs, marginBottom: SPACING.md }]}>
             {(['restaurante', 'cafe', 'parque', 'viagem', 'outro'] as PlaceCategory[]).map((c) => (
@@ -259,7 +259,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
           <EditorialInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Buscar lugar ou bairro..."
+            placeholder="Buscar"
             style={{ marginBottom: 0 }}
           />
         </View>

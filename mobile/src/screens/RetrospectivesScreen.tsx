@@ -88,7 +88,7 @@ export function RetrospectivesScreen() {
                 value={customStart}
                 onChangeText={setCustomStart}
                 mono
-                placeholder="2026-01-01"
+                placeholder=""
               />
             </View>
             <View style={{ flex: 1, minWidth: 140 }}>
@@ -97,7 +97,7 @@ export function RetrospectivesScreen() {
                 value={customEnd}
                 onChangeText={setCustomEnd}
                 mono
-                placeholder="2026-12-31"
+                placeholder=""
               />
             </View>
           </View>

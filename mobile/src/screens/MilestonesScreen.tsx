@@ -109,20 +109,20 @@ export function MilestonesScreen() {
             label="Título"
             value={title}
             onChangeText={setTitle}
-            placeholder="Ex.: Nosso primeiro encontro"
+            placeholder=""
           />
           <EditorialInput
             label="Data (YYYY-MM-DD)"
             value={eventDate}
             onChangeText={setEventDate}
             mono
-            placeholder="2024-05-12"
+            placeholder=""
           />
           <EditorialInput
             label="Descrição (opcional)"
             value={description}
             onChangeText={setDescription}
-            placeholder="Um detalhe sobre este dia..."
+            placeholder=""
           />
           <View style={[styles.row, { gap: SPACING.xs, marginBottom: SPACING.md }]}>
             {(['past', 'upcoming', 'recurring_annual'] as MilestoneKind[]).map((k) => (

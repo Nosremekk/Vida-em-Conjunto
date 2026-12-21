@@ -6,7 +6,7 @@ from typing import Any
 
 from app.db import utc_now_iso
 from app.errors import AppError
-from app.games import get_engine, list_engines
+from app.games import GAME_ENGINES, get_engine, list_engines
 from app.repositories import games as games_repo
 from app.repositories import users as users_repo
 from app.schemas.games import (
@@ -81,9 +81,10 @@ def list_games(
         limit=limit,
         offset=offset,
     )
+    visible_rows = [r for r in rows if r["game_type"] in GAME_ENGINES]
     return PaginatedGamesResponse(
-        items=[_to_game_response(r) for r in rows],
-        total=total,
+        items=[_to_game_response(r) for r in visible_rows],
+        total=len(visible_rows) if len(visible_rows) != len(rows) else total,
         limit=limit,
         offset=offset,
     )

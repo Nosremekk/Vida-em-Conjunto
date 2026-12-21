@@ -406,9 +406,12 @@ class ApiClient {
     return this.request<GameTypeInfo[]>('/api/v1/games/types');
   }
 
-  listGames(status?: 'active' | 'finished'): Promise<PaginatedResponse<Game>> {
-    const qs = status ? `?status=${status}` : '';
-    return this.request<PaginatedResponse<Game>>(`/api/v1/games${qs}`);
+  listGames(params?: { status?: 'active' | 'finished'; limit?: number }): Promise<PaginatedResponse<Game>> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return this.request<PaginatedResponse<Game>>(`/api/v1/games${qs ? `?${qs}` : ''}`);
   }
 
   createGame(payload: {

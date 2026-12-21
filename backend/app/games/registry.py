@@ -4,7 +4,6 @@ from app.errors import AppError
 from app.games.base import GameEngine
 from app.games.checkers_engine import CheckersEngine
 from app.games.chess_engine import ChessEngine
-from app.games.connect4_engine import Connect4Engine
 from app.games.quiz_engine import QuizEngine
 from app.games.tictactoe_engine import TicTacToeEngine
 
@@ -34,6 +33,5 @@ def list_engines() -> list[GameEngine]:
 # Motores oficiais registrados
 register_engine(ChessEngine())
 register_engine(TicTacToeEngine())
-register_engine(Connect4Engine())
 register_engine(CheckersEngine())
 register_engine(QuizEngine())

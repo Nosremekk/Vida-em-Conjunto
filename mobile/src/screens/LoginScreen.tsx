@@ -65,14 +65,14 @@ export function LoginScreen({ onLoggedIn }: { onLoggedIn: (user: UserPublic) => 
             onChangeText={setUsername}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="parceiro_a"
+            placeholder=""
           />
           <EditorialInput
             label="Senha"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
-            placeholder="Digite sua senha"
+            placeholder=""
             onSubmitEditing={handleSubmit}
           />
           <HairlineDivider style={{ marginVertical: SPACING.md }} />

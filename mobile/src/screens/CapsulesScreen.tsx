@@ -18,7 +18,7 @@ import {
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
-import { formatCountdown, formatShortDate } from '../utils/format';
+import { formatCountdown, formatShortDate, parseBrDateToIso } from '../utils/format';
 
 export function CapsulesScreen() {
   const { colors } = useTheme();
@@ -65,7 +65,7 @@ export function CapsulesScreen() {
 
   const handleCreate = async () => {
     if (!title.trim() || !releaseDate.trim()) {
-      setError('Informe título e data de liberação (YYYY-MM-DD).');
+      setError('Informe título e data de abertura (DD/MM/AAAA).');
       return;
     }
     setSubmitting(true);
@@ -76,9 +76,10 @@ export function CapsulesScreen() {
         const up = await api.uploadImage(pickedUri, 'capsule');
         photoUploadId = up.id;
       }
-      const isoRelease = releaseDate.includes('T')
-        ? releaseDate.trim()
-        : `${releaseDate.trim()}T12:00:00.000Z`;
+      const normalizedDate = parseBrDateToIso(releaseDate);
+      const isoRelease = normalizedDate.includes('T')
+        ? normalizedDate
+        : `${normalizedDate}T12:00:00.000Z`;
       await api.createCapsule({
         title: title.trim(),
         teaser: teaser.trim() || null,
@@ -118,7 +119,11 @@ export function CapsulesScreen() {
         <EditorialButton
           label={showForm ? 'Fechar' : 'Lacrar cápsula'}
           variant="secondary"
-          icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+          icon={
+            showForm ? undefined : (
+              <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+            )
+          }
           onPress={() => setShowForm((v) => !v)}
         />
       </View>
@@ -140,7 +145,7 @@ export function CapsulesScreen() {
             placeholder=""
           />
           <EditorialInput
-            label="Liberar em (YYYY-MM-DD)"
+            label="Data de abertura (DD/MM/AAAA)"
             value={releaseDate}
             onChangeText={setReleaseDate}
             mono

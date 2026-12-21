@@ -159,7 +159,11 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
         <EditorialButton
           label={showForm ? 'Fechar' : 'Novo lugar'}
           variant="secondary"
-          icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+          icon={
+            showForm ? undefined : (
+              <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+            )
+          }
           onPress={() => setShowForm((v) => !v)}
         />
       </View>
@@ -220,18 +224,20 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
                 </Text>
               </Pressable>
             ))}
+          </View>
+          <View style={[styles.row, { gap: SPACING.sm }]}>
             <EditorialButton
               label={pickedUri ? 'Foto anexada' : 'Foto'}
               variant="secondary"
               icon={<ImageIcon size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
               onPress={() => void handlePickPhoto()}
             />
+            <EditorialButton
+              label={submitting ? 'Salvando...' : 'Salvar lugar'}
+              disabled={submitting}
+              onPress={() => void handleCreate()}
+            />
           </View>
-          <EditorialButton
-            label={submitting ? 'Salvando...' : 'Salvar lugar'}
-            disabled={submitting}
-            onPress={() => void handleCreate()}
-          />
         </EditorialCard>
       ) : null}
 

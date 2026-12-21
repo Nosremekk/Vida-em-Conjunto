@@ -114,11 +114,16 @@ export function TermoBoard({
   return (
     <View style={styles.wrapper}>
       <View style={styles.metaRow}>
-        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
+        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, textAlign: 'center' }]}>
           TENTATIVAS {guesses.length}/{maxAttempts}
         </Text>
         {revealedWord ? (
-          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent }]}>
+          <Text
+            style={[
+              TYPOGRAPHY.monoSmall,
+              { color: colors.accent, textAlign: 'center', marginTop: 4 },
+            ]}
+          >
             PALAVRA: {revealedWord}
           </Text>
         ) : null}
@@ -224,8 +229,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: SPACING.md,
   },
   grid: {

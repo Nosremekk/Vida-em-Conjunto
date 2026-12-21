@@ -14,7 +14,7 @@ import {
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
-import { formatRating } from '../utils/format';
+import { formatDateBr, formatRating } from '../utils/format';
 
 const PERIODS: { key: RetrospectivePeriod; label: string }[] = [
   { key: 'weekly', label: 'Semanal' },
@@ -117,7 +117,7 @@ export function RetrospectivesScreen() {
         <View style={{ gap: SPACING.lg }}>
           <EditorialCard>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-              PERÍODO {report.range.start} A {report.range.end}
+              PERÍODO {formatDateBr(report.range.start)} A {formatDateBr(report.range.end)}
             </Text>
             <HairlineDivider style={{ marginVertical: SPACING.md }} />
             <View style={styles.metricsGrid}>

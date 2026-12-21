@@ -433,11 +433,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           {renderGameBoard()}
 
           {activeGame.status === 'active' ? (
-            <View style={{ marginTop: SPACING.md }}>
+            <View style={{ marginTop: SPACING.md, alignItems: 'flex-start' }}>
               <EditorialButton
                 label="Desistir da partida"
-                variant="danger"
-                icon={<Flag size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
+                variant="secondary"
+                icon={<Flag size={15} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />}
                 onPress={() => void handleResign()}
               />
             </View>
@@ -481,6 +481,10 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         </View>
 
         <View style={{ marginTop: SPACING.md }}>
+          <View style={[styles.breakdownHeader, { borderTopColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>JOGO</Text>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>V – E – D</Text>
+          </View>
           {(
             ['chess', 'checkers', 'tictactoe', 'quiz', 'sudoku', 'termo', 'battleship'] as const
           ).map((typeKey) => {
@@ -593,6 +597,14 @@ const styles = StyleSheet.create({
   scoreBlock: {
     flex: 1,
     alignItems: 'center',
+  },
+  breakdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   breakdownRow: {
     flexDirection: 'row',

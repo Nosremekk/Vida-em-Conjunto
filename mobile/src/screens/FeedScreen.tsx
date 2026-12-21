@@ -215,7 +215,7 @@ export function FeedScreen({
         <Text
           style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}
         >
-          Diário e Recados
+          Diário
         </Text>
       ) : null}
 

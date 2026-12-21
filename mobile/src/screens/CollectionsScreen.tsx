@@ -24,9 +24,22 @@ const STATUS_LABELS: Record<ItemStatus, string> = {
   concluido: 'Concluído',
 };
 
+const COLLECTION_KIND_LABELS: Record<CollectionKind, string> = {
+  custom: 'Livre',
+  movie: 'Filme',
+  series: 'Série',
+  book: 'Livro',
+  album: 'Álbum',
+  music: 'Música',
+  place: 'Lugar',
+  joke: 'Piada',
+  quote: 'Citação',
+};
+
 export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) {
   const { colors } = useTheme();
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [partner, setPartner] = useState<UserPublic | null>(null);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'planner'>('planner');
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -47,8 +60,9 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
 
   const loadCollections = useCallback(async () => {
     try {
-      const list = await api.listCollections();
+      const [list, meRes] = await Promise.all([api.listCollections(), api.getMe()]);
       setCollections(list);
+      setPartner(meRes.partner);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar coleções.');
     }
@@ -170,6 +184,13 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
     setPickedItem(chosen ?? candidates[0]);
   };
 
+  const partnerAName =
+    (currentUser.role === 'partner_a' ? currentUser.display_name : partner?.display_name) ??
+    'Parceiro A';
+  const partnerBName =
+    (currentUser.role === 'partner_b' ? currentUser.display_name : partner?.display_name) ??
+    'Parceiro B';
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.rowBetween}>
@@ -251,7 +272,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                   ]}
                 >
                   <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
-                    {k.toUpperCase()}
+                    {COLLECTION_KIND_LABELS[k].toUpperCase()}
                   </Text>
                 </Pressable>
               ),
@@ -304,9 +325,13 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
       {selectedCollectionId !== 'planner' ? (
         <View style={{ marginBottom: SPACING.md }}>
           <EditorialButton
-            label={showNewItem ? 'Fechar formulário' : 'Nova ficha nesta coleção'}
+            label={showNewItem ? 'Fechar' : 'Nova ficha nesta coleção'}
             variant="secondary"
-            icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+            icon={
+              showNewItem ? undefined : (
+                <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+              )
+            }
             onPress={() => setShowNewItem((v) => !v)}
           />
         </View>
@@ -391,13 +416,13 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                   <View style={styles.scoreCell}>
                     <View style={[styles.scoreBar, { backgroundColor: colors.partnerA }]} />
                     <Text style={[TYPOGRAPHY.mono, { color: colors.partnerA }]}>
-                      A {formatRating(item.rating_a)}
+                      {partnerAName} {formatRating(item.rating_a)}
                     </Text>
                   </View>
                   <View style={styles.scoreCell}>
                     <View style={[styles.scoreBar, { backgroundColor: colors.partnerB }]} />
                     <Text style={[TYPOGRAPHY.mono, { color: colors.partnerB }]}>
-                      B {formatRating(item.rating_b)}
+                      {partnerBName} {formatRating(item.rating_b)}
                     </Text>
                   </View>
                   <View style={styles.scoreCell}>
@@ -416,7 +441,9 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
 
             {item.review_a ? (
               <View style={[styles.reviewBox, { borderTopColor: colors.border }]}>
-                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerA }]}>RESENHA A</Text>
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerA }]}>
+                  RESENHA · {partnerAName.toUpperCase()}
+                </Text>
                 <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 2 }]}>
                   {item.review_a}
                 </Text>
@@ -425,7 +452,9 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
 
             {item.review_b ? (
               <View style={[styles.reviewBox, { borderTopColor: colors.border }]}>
-                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerB }]}>RESENHA B</Text>
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerB }]}>
+                  RESENHA · {partnerBName.toUpperCase()}
+                </Text>
                 <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 2 }]}>
                   {item.review_b}
                 </Text>
@@ -437,7 +466,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
             {editingItemId === item.id ? (
               <View>
                 <EditorialInput
-                  label={`Sua nota (${currentUser.role === 'partner_a' ? 'Parceiro A' : 'Parceiro B'}) — 0 a 10`}
+                  label={`Sua nota (${currentUser.display_name}) — 0 a 10`}
                   value={myRating}
                   onChangeText={setMyRating}
                   keyboardType="decimal-pad"

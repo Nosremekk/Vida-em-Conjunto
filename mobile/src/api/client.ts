@@ -19,6 +19,10 @@ import {
   MilestoneKind,
   OnThisDayPost,
   PaginatedResponse,
+  Photo,
+  PhotoContextResponse,
+  PhotoKind,
+  PhotoKindFilter,
   Place,
   PlaceCategory,
   PlaceStatus,
@@ -601,6 +605,75 @@ class ApiClient {
 
   clearCompletedChecklist(): Promise<void> {
     return this.request<void>('/api/v1/checklist/completed', { method: 'DELETE' });
+  }
+
+  // ---- Photos Album ----
+  listPhotos(params?: {
+    kind?: PhotoKindFilter;
+    place_id?: string;
+    month?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<Photo[]> {
+    const query = new URLSearchParams();
+    if (params?.kind) query.set('kind', params.kind);
+    if (params?.place_id) query.set('place_id', params.place_id);
+    if (params?.month) query.set('month', params.month);
+    if (params?.q) query.set('q', params.q);
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return this.request<Photo[]>(`/api/v1/photos${qs ? `?${qs}` : ''}`);
+  }
+
+  listPhotoMemories(params?: {
+    kind?: PhotoKindFilter;
+    place_id?: string;
+    month?: string;
+    limit?: number;
+  }): Promise<Photo[]> {
+    const query = new URLSearchParams();
+    if (params?.kind) query.set('kind', params.kind);
+    if (params?.place_id) query.set('place_id', params.place_id);
+    if (params?.month) query.set('month', params.month);
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return this.request<Photo[]>(`/api/v1/photos/memories${qs ? `?${qs}` : ''}`);
+  }
+
+  createPhoto(payload: {
+    upload_id: string;
+    caption?: string | null;
+    taken_date?: string | null;
+    kind?: PhotoKind;
+    place_id?: string | null;
+    share_to_feed?: boolean;
+  }): Promise<Photo> {
+    return this.request<Photo>('/api/v1/photos', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updatePhoto(
+    photoId: string,
+    payload: Partial<{
+      caption: string | null;
+      taken_date: string;
+      place_id: string | null;
+    }>,
+  ): Promise<Photo> {
+    return this.request<Photo>(`/api/v1/photos/${photoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deletePhoto(photoId: string): Promise<void> {
+    return this.request<void>(`/api/v1/photos/${photoId}`, { method: 'DELETE' });
+  }
+
+  getPhotoContext(photoId: string): Promise<PhotoContextResponse> {
+    return this.request<PhotoContextResponse>(`/api/v1/photos/${photoId}/context`);
   }
 
   // ---- Year Book HTML ----

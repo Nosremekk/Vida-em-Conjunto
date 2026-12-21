@@ -19,6 +19,7 @@ from app.routers import collections as collections_router
 from app.routers import games as games_router
 from app.routers import health as health_router
 from app.routers import milestones as milestones_router
+from app.routers import photos as photos_router
 from app.routers import places as places_router
 from app.routers import posts as posts_router
 from app.routers import retrospectives as retrospectives_router
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(retrospectives_router.router)
     app.include_router(milestones_router.router)
     app.include_router(places_router.router)
+    app.include_router(photos_router.router)
     app.include_router(checklist_router.router)
     app.include_router(search_router.router)
     app.include_router(games_router.router)

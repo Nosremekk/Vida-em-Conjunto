@@ -33,6 +33,7 @@ export interface UploadResponse {
   size_bytes: number;
   url: string;
   thumb_url: string | null;
+  exif_date?: string | null;
 }
 
 export type CollectionKind =
@@ -329,4 +330,41 @@ export interface GlobalSearchResponse {
     places: SearchHit[];
     milestones: SearchHit[];
   };
+}
+
+export type PhotoKind = 'photo' | 'sketch';
+export type PhotoKindFilter = 'photo' | 'sketch' | 'all';
+
+export interface Photo {
+  id: string;
+  upload_id: string;
+  url: string;
+  thumb_url: string;
+  caption: string | null;
+  taken_date: string;
+  kind: PhotoKind;
+  place_id: string | null;
+  place_name: string | null;
+  post_id: string | null;
+  created_by: string;
+  author_display_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PhotoContextLink {
+  id: string;
+  type: 'post' | 'milestone' | 'place' | 'capsule';
+  title: string;
+  snippet: string | null;
+  date: string | null;
+}
+
+export interface PhotoContextResponse {
+  photo_id: string;
+  taken_date: string;
+  posts: PhotoContextLink[];
+  milestones: PhotoContextLink[];
+  places: PhotoContextLink[];
+  capsules: PhotoContextLink[];
 }

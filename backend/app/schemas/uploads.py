@@ -16,3 +16,4 @@ class UploadResponse(BaseModel):
     size_bytes: int
     url: str
     thumb_url: str | None = None
+    exif_date: str | None = None

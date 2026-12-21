@@ -4,7 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.dependencies import CurrentUserDep, DbDep
+from app.dependencies import CurrentUserDep, DbDep, WsManagerDep
+from app.routers.photos import ensure_photo_record
 from app.schemas.places import (
     PlaceCategory,
     PlaceCreateRequest,
@@ -34,27 +35,55 @@ def list_places(
 
 
 @router.post("/places", response_model=PlaceResponse, status_code=status.HTTP_201_CREATED)
-def create_place(
+async def create_place(
     payload: PlaceCreateRequest,
     current_user: CurrentUserDep,
     conn: DbDep,
+    ws_manager: WsManagerDep,
 ) -> PlaceResponse:
-    return places_service.create_place(conn, payload=payload, current_user=current_user)
+    place = places_service.create_place(conn, payload=payload, current_user=current_user)
+    if place.photo_upload_id:
+        ensure_photo_record(
+            conn,
+            upload_id=place.photo_upload_id,
+            caption=place.name,
+            taken_date=place.visit_date or place.created_at,
+            kind="photo",
+            place_id=place.id,
+            post_id=None,
+            created_by=current_user["id"],
+        )
+        await ws_manager.broadcast(event="photos.updated", payload={"place_id": place.id})
+    return place
 
 
 @router.patch("/places/{place_id}", response_model=PlaceResponse)
-def update_place(
+async def update_place(
     place_id: str,
     payload: PlaceUpdateRequest,
     current_user: CurrentUserDep,
     conn: DbDep,
+    ws_manager: WsManagerDep,
 ) -> PlaceResponse:
-    return places_service.update_place(
+    place = places_service.update_place(
         conn,
         place_id=place_id,
         payload=payload,
         current_user=current_user,
     )
+    if place.photo_upload_id:
+        ensure_photo_record(
+            conn,
+            upload_id=place.photo_upload_id,
+            caption=place.name,
+            taken_date=place.visit_date or place.created_at,
+            kind="photo",
+            place_id=place.id,
+            post_id=None,
+            created_by=current_user["id"],
+        )
+        await ws_manager.broadcast(event="photos.updated", payload={"place_id": place.id})
+    return place
 
 
 @router.delete("/places/{place_id}", status_code=status.HTTP_204_NO_CONTENT)

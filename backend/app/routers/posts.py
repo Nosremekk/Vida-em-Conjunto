@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Query, Response, status
 
 from app.dependencies import CurrentUserDep, DbDep, NtfyServiceDep, PushServiceDep, WsManagerDep
+from app.routers.photos import ensure_photo_record
 from app.schemas.posts import (
     PaginatedPostsResponse,
     PartnerRole,
@@ -130,6 +131,19 @@ async def create_post(
         payload=payload,
         current_user=current_user,
     )
+    if post.photo_upload_id:
+        is_sketch = post.body.strip() == "Rabisco"
+        ensure_photo_record(
+            conn,
+            upload_id=post.photo_upload_id,
+            caption=None if is_sketch else post.body,
+            taken_date=post.taken_at or post.created_at,
+            kind="sketch" if is_sketch else "photo",
+            place_id=None,
+            post_id=post.id,
+            created_by=current_user["id"],
+        )
+        await ws_manager.broadcast(event="photos.updated", payload={"post_id": post.id})
     await ws_manager.broadcast(
         event="post.created",
         payload={

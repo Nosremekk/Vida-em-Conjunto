@@ -23,6 +23,7 @@ import {
   CheckSquare,
   Feather,
   Gamepad2,
+  Image as ImageIcon,
   Lock,
   MapPin,
   MoreHorizontal,
@@ -53,6 +54,7 @@ import { FeedScreen } from './screens/FeedScreen';
 import { GamesScreen } from './screens/GamesScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { MilestonesScreen } from './screens/MilestonesScreen';
+import { PhotosScreen } from './screens/PhotosScreen';
 import { PlacesScreen } from './screens/PlacesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { RetrospectivesScreen } from './screens/RetrospectivesScreen';
@@ -61,6 +63,7 @@ import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
 
 type TabKey =
   | 'feed'
+  | 'photos'
   | 'collections'
   | 'places'
   | 'milestones'
@@ -73,6 +76,7 @@ type TabKey =
 const DESKTOP_NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon: typeof Feather }[] =
   [
     { key: 'feed', label: 'Diário', Icon: Feather },
+    { key: 'photos', label: 'Fotos', Icon: ImageIcon },
     { key: 'collections', label: 'Estante', Icon: BookOpen },
     { key: 'places', label: 'Lugares', Icon: MapPin },
     { key: 'checklist', label: 'Lista', Icon: CheckSquare },
@@ -90,6 +94,7 @@ const MOBILE_PRIMARY_TABS: { key: TabKey; label: string; Icon: typeof Feather }[
 ];
 
 const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
+  { key: 'photos', label: 'Fotos', Icon: ImageIcon },
   { key: 'checklist', label: 'Lista', Icon: CheckSquare },
   { key: 'places', label: 'Lugares', Icon: MapPin },
   { key: 'milestones', label: 'Marcos', Icon: Calendar },
@@ -98,6 +103,7 @@ const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
 ];
 
 const MORE_TAB_KEYS = new Set<TabKey>([
+  'photos',
   'checklist',
   'places',
   'milestones',
@@ -285,6 +291,7 @@ function AppShell() {
           {tab === 'feed' ? (
             <FeedScreen currentUser={user} onNavigate={(target) => setTab(target)} />
           ) : null}
+          {tab === 'photos' ? <PhotosScreen onNavigate={(target) => setTab(target)} /> : null}
           {tab === 'collections' ? <CollectionsScreen currentUser={user} /> : null}
           {tab === 'places' ? <PlacesScreen currentUser={user} /> : null}
           {tab === 'checklist' ? <ChecklistScreen /> : null}
@@ -484,7 +491,8 @@ const styles = StyleSheet.create({
   desktopNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.md,
+    gap: 12,
+    flexShrink: 1,
   },
   desktopNavItem: {
     flexDirection: 'row',

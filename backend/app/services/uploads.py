@@ -48,11 +48,32 @@ def _resize_max_width(image: Image.Image, max_width: int) -> Image.Image:
     return image.resize((max_width, new_height), Image.Resampling.LANCZOS)
 
 
-def _prepare_clean_image(raw_bytes: bytes) -> Image.Image:
+def _extract_exif_date(img: Image.Image) -> str | None:
+    try:
+        exif = img.getexif()
+        if not exif:
+            return None
+        # 36867 = DateTimeOriginal, 306 = DateTime
+        raw = exif.get(36867) or exif.get(306)
+        if not raw:
+            sub = exif.get_ifd(0x8769)
+            if isinstance(sub, dict):
+                raw = sub.get(36867) or sub.get(36868)
+        if isinstance(raw, str) and len(raw) >= 10:
+            date_part = raw[:10].replace(":", "-")
+            if len(date_part) == 10 and date_part[4] == "-" and date_part[7] == "-":
+                return date_part
+    except Exception:
+        return None
+    return None
+
+
+def _prepare_clean_image(raw_bytes: bytes) -> tuple[Image.Image, str | None]:
     try:
         with Image.open(io.BytesIO(raw_bytes)) as probe:
             probe.verify()
         with Image.open(io.BytesIO(raw_bytes)) as img:
+            exif_date = _extract_exif_date(img)
             transposed = ImageOps.exif_transpose(img)
             if transposed.mode in ("RGBA", "LA") or (
                 transposed.mode == "P" and "transparency" in transposed.info
@@ -63,7 +84,7 @@ def _prepare_clean_image(raw_bytes: bytes) -> Image.Image:
             # Criar cópia limpa sem dicionário de info/EXIF herdado
             stripped = Image.new(clean.mode, clean.size)
             stripped.paste(clean)
-            return stripped
+            return stripped, exif_date
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise AppError(
             status_code=400,
@@ -94,7 +115,7 @@ def process_and_store_upload(
             message=f"Arquivo excede o limite máximo de {settings.max_upload_mb} MB.",
         )
 
-    clean_img = _prepare_clean_image(raw_bytes)
+    clean_img, exif_date = _prepare_clean_image(raw_bytes)
     main_img = _resize_max_width(clean_img, MAX_MAIN_WIDTH)
     thumb_img = _resize_max_width(main_img, MAX_THUMB_WIDTH)
 
@@ -131,7 +152,9 @@ def process_and_store_upload(
         size_bytes=len(main_bytes),
         sha256=digest,
     )
-    return to_upload_response(row)
+    resp = to_upload_response(row)
+    resp.exif_date = exif_date
+    return resp
 
 
 def resolve_upload_file(

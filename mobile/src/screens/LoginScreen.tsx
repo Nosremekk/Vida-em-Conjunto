@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { api, ApiError } from '../api/client';
+import { api, API_BASE_URL, ApiError } from '../api/client';
 import { UserPublic } from '../api/types';
 import {
   EditorialButton,
@@ -31,7 +31,12 @@ export function LoginScreen({ onLoggedIn }: { onLoggedIn: (user: UserPublic) => 
       const res = await api.login(username.trim(), password);
       onLoggedIn(res.user);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Não foi possível conectar ao servidor.');
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+        setError(`Não foi possível conectar ao servidor em ${API_BASE_URL}${detail}.`);
+      }
     } finally {
       setLoading(false);
     }

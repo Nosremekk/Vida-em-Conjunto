@@ -7,12 +7,18 @@
     "preview": {
       "channel": "preview",
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://srv2137600.tailf5c3ce.ts.net/diario"
+      },
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
       "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://srv2137600.tailf5c3ce.ts.net/diario"
+      },
       "android": {
         "buildType": "apk"
       }

@@ -17,6 +17,14 @@ set -euo pipefail
 #   EXPO_TOKEN           Token EAS para disparar OTA automaticamente
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [ -f "${HOME}/.config/diario-release.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "${HOME}/.config/diario-release.env"
+  set +a
+fi
+
 VPS_HOST="${VPS_HOST:-lectoria-vps}"
 VPS_APP_DIR="${VPS_APP_DIR:-/srv/nosreme/vida-em-conjunto}"
 EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-https://srv2137600.tailf5c3ce.ts.net/diario}"
@@ -40,9 +48,13 @@ while [ $# -gt 0 ]; do
       MESSAGE="${2:-$MESSAGE}"
       shift 2
       ;;
-    *)
+    --*)
       echo "Opção desconhecida: $1" >&2
       exit 1
+      ;;
+    *)
+      MESSAGE="$1"
+      shift
       ;;
   esac
 done
@@ -74,7 +86,7 @@ rsync -avz --delete "${ROOT_DIR}/mobile/dist/" "${VPS_HOST}:${VPS_APP_DIR}/mobil
 
 if [ "${SKIP_API}" -eq 0 ]; then
   echo "==> [4b/5] VPS: atualizando repositório e reconstruindo API..."
-  ssh -t "${VPS_HOST}" "cd ${VPS_APP_DIR} && git pull --ff-only && sudo ${VPS_APP_DIR}/deploy-local/update-api.sh"
+  ssh -A "${VPS_HOST}" "cd ${VPS_APP_DIR} && git pull --ff-only && sudo ${VPS_APP_DIR}/deploy-local/update-api.sh"
 else
   echo "==> [4b/5] --skip-api ativo: pulando rebuild da API na VPS."
 fi

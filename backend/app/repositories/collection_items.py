@@ -41,6 +41,7 @@ def list_items(
     *,
     collection_id: str,
     status: str | None = None,
+    favorite: bool | None = None,
     q: str | None = None,
     sort: str = "updated_desc",
     limit: int = 20,
@@ -52,6 +53,9 @@ def list_items(
     if status is not None:
         clauses.append("s.status = ?")
         params.append(status)
+
+    if favorite is True:
+        clauses.append("s.is_favorite = 1")
 
     if q is not None and q.strip():
         pattern = f"%{q.strip()}%"
@@ -88,6 +92,7 @@ def list_planner_items(
     *,
     status: str | None = None,
     collection_id: str | None = None,
+    favorite: bool | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[dict[str, Any]], int]:
@@ -103,6 +108,9 @@ def list_planner_items(
     if collection_id is not None:
         clauses.append("s.collection_id = ?")
         params.append(collection_id)
+
+    if favorite is True:
+        clauses.append("s.is_favorite = 1")
 
     where_sql = " AND ".join(clauses)
 
@@ -131,6 +139,35 @@ def list_planner_items(
         LIMIT ? OFFSET ?
         """,
         [*params, limit, offset],
+    ).fetchall()
+    return [dict(r) for r in rows], total
+
+
+def list_favorite_items(
+    conn: sqlite3.Connection,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    total_row = conn.execute(
+        """
+        SELECT COUNT(*) AS total
+        FROM v_collection_item_stats s
+        JOIN collections c ON c.id = s.collection_id
+        WHERE c.is_archived = 0 AND s.is_favorite = 1
+        """
+    ).fetchone()
+    total = int(total_row["total"]) if total_row else 0
+    rows = conn.execute(
+        """
+        SELECT s.*, c.name AS collection_name, c.kind AS collection_kind
+        FROM v_collection_item_stats s
+        JOIN collections c ON c.id = s.collection_id
+        WHERE c.is_archived = 0 AND s.is_favorite = 1
+        ORDER BY s.updated_at DESC
+        LIMIT ? OFFSET ?
+        """,
+        (limit, offset),
     ).fetchall()
     return [dict(r) for r in rows], total
 
@@ -212,6 +249,9 @@ def update_item(
         if key == "metadata":
             columns.append("metadata_json = ?")
             params.append(json.dumps(value, ensure_ascii=False))
+        elif key == "is_favorite":
+            columns.append("is_favorite = ?")
+            params.append(1 if value else 0)
         else:
             columns.append(f"{key} = ?")
             params.append(value)

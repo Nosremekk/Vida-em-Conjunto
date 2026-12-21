@@ -1,4 +1,4 @@
-import { BookOpen, FolderPlus, Pencil, Plus, Shuffle } from 'lucide-react-native';
+import { BookOpen, FolderPlus, Pencil, Plus, Shuffle, Star } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -42,7 +42,10 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   const { colors } = useTheme();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [partner, setPartner] = useState<UserPublic | null>(null);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'planner'>('planner');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<
+    string | 'planner' | 'favorites'
+  >('planner');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,16 +88,25 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   }, []);
 
   const loadItems = useCallback(async () => {
-    const cacheKey = `collection_items_${selectedCollectionId}`;
+    const cacheKey = `collection_items_${selectedCollectionId}_${onlyFavorites ? 'fav' : 'all'}`;
     try {
-      if (selectedCollectionId === 'planner') {
-        const res = await api.listPlanner();
+      if (selectedCollectionId === 'favorites') {
+        const res = await api.listFavoriteItems(100);
         setItems(res.items);
         setOfflineMode(false);
         setError(null);
         await setCached(cacheKey, res.items.slice(0, 25));
+      } else if (selectedCollectionId === 'planner') {
+        const res = await api.listPlanner();
+        const filtered = onlyFavorites ? res.items.filter((i) => i.is_favorite) : res.items;
+        setItems(filtered);
+        setOfflineMode(false);
+        setError(null);
+        await setCached(cacheKey, filtered.slice(0, 25));
       } else {
-        const res = await api.listCollectionItems(selectedCollectionId);
+        const res = await api.listCollectionItems(selectedCollectionId, {
+          favorite: onlyFavorites || undefined,
+        });
         setItems(res.items);
         setOfflineMode(false);
         setError(null);
@@ -112,7 +124,21 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
       }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar fichas.');
     }
-  }, [selectedCollectionId]);
+  }, [selectedCollectionId, onlyFavorites]);
+
+  const handleToggleFavorite = async (item: CollectionItem) => {
+    setError(null);
+    try {
+      const updated = await api.updateItem(item.id, { is_favorite: !item.is_favorite });
+      setItems((prev) =>
+        selectedCollectionId === 'favorites' || onlyFavorites
+          ? prev.filter((i) => (i.id === item.id ? updated.is_favorite : true)).map((i) => (i.id === item.id ? updated : i))
+          : prev.map((i) => (i.id === item.id ? updated : i)),
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar favorito.');
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -346,7 +372,10 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
         contentContainerStyle={{ gap: SPACING.sm }}
       >
         <Pressable
-          onPress={() => setSelectedCollectionId('planner')}
+          onPress={() => {
+            setSelectedCollectionId('planner');
+            setOnlyFavorites(false);
+          }}
           style={[
             styles.colTab,
             {
@@ -359,10 +388,38 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
         >
           <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>PLANEJADOR</Text>
         </Pressable>
+        <Pressable
+          onPress={() => {
+            setSelectedCollectionId('favorites');
+            setOnlyFavorites(false);
+          }}
+          style={[
+            styles.colTab,
+            {
+              borderColor:
+                selectedCollectionId === 'favorites' ? colors.accent : colors.border,
+              backgroundColor:
+                selectedCollectionId === 'favorites' ? colors.accentSoft : colors.surface,
+            },
+          ]}
+        >
+          <View style={[styles.row, { gap: 5 }]}>
+            <Star
+              size={12}
+              color={selectedCollectionId === 'favorites' ? colors.accent : colors.textSecondary}
+              fill={selectedCollectionId === 'favorites' ? colors.accent : 'transparent'}
+              strokeWidth={ICON_STROKE_WIDTH}
+            />
+            <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>FAVORITOS</Text>
+          </View>
+        </Pressable>
         {collections.map((c) => (
           <Pressable
             key={c.id}
-            onPress={() => setSelectedCollectionId(c.id)}
+            onPress={() => {
+              setSelectedCollectionId(c.id);
+              setOnlyFavorites(false);
+            }}
             style={[
               styles.colTab,
               {
@@ -379,8 +436,8 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
         ))}
       </ScrollView>
 
-      {selectedCollectionId !== 'planner' ? (
-        <View style={{ marginBottom: SPACING.md }}>
+      {selectedCollectionId !== 'planner' && selectedCollectionId !== 'favorites' ? (
+        <View style={[styles.rowBetween, { marginBottom: SPACING.md }]}>
           <EditorialButton
             label={showNewItem ? 'Fechar' : 'Nova ficha nesta coleção'}
             variant="secondary"
@@ -391,10 +448,32 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
             }
             onPress={() => setShowNewItem((v) => !v)}
           />
+          <Pressable
+            onPress={() => setOnlyFavorites((v) => !v)}
+            style={[
+              styles.colTab,
+              {
+                borderColor: onlyFavorites ? colors.accent : colors.border,
+                backgroundColor: onlyFavorites ? colors.accentSoft : colors.surface,
+              },
+            ]}
+          >
+            <View style={[styles.row, { gap: 5 }]}>
+              <Star
+                size={12}
+                color={onlyFavorites ? colors.accent : colors.textSecondary}
+                fill={onlyFavorites ? colors.accent : 'transparent'}
+                strokeWidth={ICON_STROKE_WIDTH}
+              />
+              <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>FAVORITOS</Text>
+            </View>
+          </Pressable>
         </View>
       ) : null}
 
-      {showNewItem && selectedCollectionId !== 'planner' ? (
+      {showNewItem &&
+      selectedCollectionId !== 'planner' &&
+      selectedCollectionId !== 'favorites' ? (
         <EditorialCard style={{ marginBottom: SPACING.lg }}>
           <EditorialInput
             label="Título"
@@ -446,11 +525,25 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                   tone={item.status === 'concluido' ? 'success' : 'neutral'}
                 />
               </Pressable>
-              {item.collection_name ? (
-                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-                  {item.collection_name.toUpperCase()}
-                </Text>
-              ) : null}
+              <View style={[styles.row, { gap: SPACING.sm }]}>
+                {item.collection_name ? (
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                    {item.collection_name.toUpperCase()}
+                  </Text>
+                ) : null}
+                <Pressable
+                  onPress={() => void handleToggleFavorite(item)}
+                  accessibilityLabel={item.is_favorite ? 'Remover favorito' : 'Favoritar'}
+                  hitSlop={6}
+                >
+                  <Star
+                    size={16}
+                    color={item.is_favorite ? colors.accent : colors.textMuted}
+                    fill={item.is_favorite ? colors.accent : 'transparent'}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                </Pressable>
+              </View>
             </View>
 
             <View style={[styles.itemBody, { marginTop: SPACING.md }]}>
@@ -471,23 +564,18 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                 <View style={[styles.scoresRow, { borderColor: colors.border }]}>
                   <View style={styles.scoreCell}>
                     <View style={[styles.scoreBar, { backgroundColor: colors.partnerA }]} />
-                    <Text style={[TYPOGRAPHY.mono, { color: colors.partnerA }]}>
-                      {partnerAName} {formatRating(item.rating_a)}
+                    <Text style={[styles.scoreText, { color: colors.partnerA }]}>
+                      {partnerAName.toUpperCase()} {formatRating(item.rating_a)}
                     </Text>
                   </View>
                   <View style={styles.scoreCell}>
                     <View style={[styles.scoreBar, { backgroundColor: colors.partnerB }]} />
-                    <Text style={[TYPOGRAPHY.mono, { color: colors.partnerB }]}>
-                      {partnerBName} {formatRating(item.rating_b)}
+                    <Text style={[styles.scoreText, { color: colors.partnerB }]}>
+                      {partnerBName.toUpperCase()} {formatRating(item.rating_b)}
                     </Text>
                   </View>
                   <View style={styles.scoreCell}>
-                    <Text
-                      style={[
-                        TYPOGRAPHY.mono,
-                        { color: colors.textPrimary, fontWeight: '600' },
-                      ]}
-                    >
+                    <Text style={[styles.scoreText, { color: colors.textPrimary }]}>
                       MÉDIA {formatRating(item.rating_avg)}
                     </Text>
                   </View>
@@ -632,7 +720,14 @@ const styles = StyleSheet.create({
   },
   scoreBar: {
     width: 3,
-    height: 14,
+    height: 13,
+  },
+  scoreText: {
+    ...TYPOGRAPHY.monoSmall,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
+    letterSpacing: 0.4,
   },
   reviewBox: {
     borderTopWidth: 1,

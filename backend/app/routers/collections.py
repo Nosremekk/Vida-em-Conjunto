@@ -90,6 +90,7 @@ def list_collection_items(
     _current_user: CurrentUserDep,
     conn: DbDep,
     status_filter: Annotated[ItemStatus | None, Query(alias="status")] = None,
+    favorite: bool | None = None,
     q: str | None = None,
     sort: CollectionSort | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -99,6 +100,7 @@ def list_collection_items(
         conn,
         collection_id=collection_id,
         status=status_filter,
+        favorite=favorite,
         q=q,
         sort=sort,
         limit=limit,
@@ -123,6 +125,16 @@ def create_item(
         payload=payload,
         current_user=current_user,
     )
+
+
+@router.get("/items/favorites", response_model=PaginatedItemsResponse)
+def list_favorite_items(
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> PaginatedItemsResponse:
+    return collections_service.list_favorites(conn, limit=limit, offset=offset)
 
 
 @router.get("/items/{item_id}", response_model=CollectionItemResponse)
@@ -174,6 +186,7 @@ def list_planner(
     conn: DbDep,
     status_filter: Annotated[PlannerStatus | None, Query(alias="status")] = None,
     collection_id: str | None = None,
+    favorite: bool | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PaginatedItemsResponse:
@@ -181,6 +194,7 @@ def list_planner(
         conn,
         status=status_filter,
         collection_id=collection_id,
+        favorite=favorite,
         limit=limit,
         offset=offset,
     )

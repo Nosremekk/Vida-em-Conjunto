@@ -380,14 +380,21 @@ class ApiClient {
 
   listCollectionItems(
     collectionId: string,
-    params?: { status?: ItemStatus; q?: string },
+    params?: { status?: ItemStatus; favorite?: boolean; q?: string },
   ): Promise<PaginatedResponse<CollectionItem>> {
     const query = new URLSearchParams();
     if (params?.status) query.set('status', params.status);
+    if (params?.favorite) query.set('favorite', '1');
     if (params?.q) query.set('q', params.q);
     const qs = query.toString();
     return this.request<PaginatedResponse<CollectionItem>>(
       `/api/v1/collections/${collectionId}/items${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  listFavoriteItems(limit = 50): Promise<PaginatedResponse<CollectionItem>> {
+    return this.request<PaginatedResponse<CollectionItem>>(
+      `/api/v1/items/favorites?limit=${limit}`,
     );
   }
 
@@ -425,6 +432,7 @@ class ApiClient {
       review_b: string | null;
       planned_for: string | null;
       consumed_at: string | null;
+      is_favorite: boolean;
     }>,
   ): Promise<CollectionItem> {
     return this.request<CollectionItem>(`/api/v1/items/${itemId}`, {
@@ -668,6 +676,7 @@ class ApiClient {
     kind?: PhotoKindFilter;
     place_id?: string;
     month?: string;
+    favorite?: boolean;
     q?: string;
     limit?: number;
   }): Promise<Photo[]> {
@@ -675,6 +684,7 @@ class ApiClient {
     if (params?.kind) query.set('kind', params.kind);
     if (params?.place_id) query.set('place_id', params.place_id);
     if (params?.month) query.set('month', params.month);
+    if (params?.favorite) query.set('favorite', '1');
     if (params?.q) query.set('q', params.q);
     if (params?.limit) query.set('limit', String(params.limit));
     const qs = query.toString();
@@ -685,12 +695,14 @@ class ApiClient {
     kind?: PhotoKindFilter;
     place_id?: string;
     month?: string;
+    favorite?: boolean;
     limit?: number;
   }): Promise<Photo[]> {
     const query = new URLSearchParams();
     if (params?.kind) query.set('kind', params.kind);
     if (params?.place_id) query.set('place_id', params.place_id);
     if (params?.month) query.set('month', params.month);
+    if (params?.favorite) query.set('favorite', '1');
     if (params?.limit) query.set('limit', String(params.limit));
     const qs = query.toString();
     return this.request<Photo[]>(`/api/v1/photos/memories${qs ? `?${qs}` : ''}`);
@@ -716,6 +728,7 @@ class ApiClient {
       caption: string | null;
       taken_date: string;
       place_id: string | null;
+      is_favorite: boolean;
     }>,
   ): Promise<Photo> {
     return this.request<Photo>(`/api/v1/photos/${photoId}`, {

@@ -1,7 +1,15 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image as ImageIcon, MapPin, Pencil, Plus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Place, PlaceCategory, PlaceStatus, UserPublic } from '../api/types';
@@ -309,14 +317,14 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
         </EditorialCard>
       ) : null}
 
-      <View style={[styles.rowBetween, { marginBottom: SPACING.md }]}>
+      <View style={[styles.filterBar, { marginBottom: SPACING.md }]}>
         <View style={[styles.row, { gap: SPACING.xs }]}>
           {(['all', 'quero_ir', 'fomos'] as const).map((st) => (
             <Pressable
               key={st}
               onPress={() => setFilterStatus(st)}
               style={[
-                styles.pill,
+                styles.filterPill,
                 {
                   borderColor: filterStatus === st ? colors.borderStrong : colors.border,
                   backgroundColor: filterStatus === st ? colors.surface : 'transparent',
@@ -329,14 +337,21 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
             </Pressable>
           ))}
         </View>
-        <View style={{ flex: 1, maxWidth: 260 }}>
-          <EditorialInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Buscar"
-            style={{ marginBottom: 0 }}
-          />
-        </View>
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Buscar"
+          placeholderTextColor={colors.textMuted}
+          style={[
+            TYPOGRAPHY.bodyUi,
+            styles.searchInput,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
+        />
       </View>
 
       {places.length === 0 ? (
@@ -474,6 +489,31 @@ const styles = StyleSheet.create({
     borderRadius: RADII.badge,
     paddingHorizontal: 8,
     paddingVertical: 5,
+  },
+  filterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  filterPill: {
+    height: 34,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 140,
+    maxWidth: 260,
+    height: 34,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 0,
   },
   photo: {
     width: '100%',

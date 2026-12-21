@@ -1,4 +1,4 @@
-import { BarChart3, Printer } from 'lucide-react-native';
+import { BarChart3, Calendar, Image as ImageIcon, Printer } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Platform,
@@ -13,6 +13,7 @@ import {
 
 import { api, ApiError } from '../api/client';
 import { RetrospectivePeriod, RetrospectiveResponse } from '../api/types';
+import { AuthImage } from '../components/AuthImage';
 import {
   EditorialButton,
   EditorialCard,
@@ -196,6 +197,129 @@ export function RetrospectivesScreen() {
             </View>
           </EditorialCard>
 
+          {(report.timeline?.length > 0 ||
+            report.photos?.length > 0 ||
+            report.milestones?.length > 0) ? (
+            <EditorialCard>
+              <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>
+                Resumo do período
+              </Text>
+              <HairlineDivider style={{ marginVertical: SPACING.md }} />
+
+              {report.milestones && report.milestones.length > 0 ? (
+                <View style={{ marginBottom: SPACING.md }}>
+                  <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+                    MARCOS NO PERÍODO
+                  </Text>
+                  {report.milestones.map((ms) => (
+                    <View
+                      key={ms.id}
+                      style={[styles.timelineRow, { borderBottomColor: colors.border }]}
+                    >
+                      <Calendar
+                        size={14}
+                        color={colors.accent}
+                        strokeWidth={ICON_STROKE_WIDTH}
+                      />
+                      <Text
+                        style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1 }]}
+                        numberOfLines={1}
+                      >
+                        {ms.title}
+                      </Text>
+                      <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                        {formatDateBr(ms.event_date)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {report.photos && report.photos.length > 0 ? (
+                <View style={{ marginBottom: SPACING.md }}>
+                  <View style={[styles.row, { gap: 6, marginBottom: 8 }]}>
+                    <ImageIcon
+                      size={13}
+                      color={colors.textSecondary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                    <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+                      FOTOS DO PERÍODO ({report.photos.length})
+                    </Text>
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8 }}
+                  >
+                    {report.photos.map((ph) => (
+                      <View
+                        key={ph.id}
+                        style={[
+                          styles.retroPhotoCard,
+                          { borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+                        ]}
+                      >
+                        <AuthImage
+                          path={ph.thumb_url}
+                          resizeMode="cover"
+                          style={styles.retroPhotoImg}
+                        />
+                        <Text
+                          style={[
+                            TYPOGRAPHY.monoSmall,
+                            { color: colors.textSecondary, paddingHorizontal: 6, paddingVertical: 4 },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {formatDateBr(ph.taken_date).slice(0, 5)}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              {report.timeline && report.timeline.length > 0 ? (
+                <View>
+                  <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+                    LINHA DO TEMPO POR SEMANA
+                  </Text>
+                  {report.timeline.map((w) => {
+                    const parts: string[] = [];
+                    if (w.posts_count > 0) parts.push(`${w.posts_count} diário`);
+                    if (w.photos_count > 0) {
+                      parts.push(`${w.photos_count} foto${w.photos_count === 1 ? '' : 's'}`);
+                    }
+                    if (w.items_count > 0) parts.push(`${w.items_count} estante`);
+                    if (w.milestones_count > 0) {
+                      parts.push(`${w.milestones_count} marco${w.milestones_count === 1 ? '' : 's'}`);
+                    }
+                    return (
+                      <View
+                        key={w.week_start}
+                        style={[styles.timelineRow, { borderBottomColor: colors.border }]}
+                      >
+                        <Text
+                          style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, minWidth: 108 }]}
+                        >
+                          {formatDateBr(w.week_start).slice(0, 5)} –{' '}
+                          {formatDateBr(w.week_end).slice(0, 5)}
+                        </Text>
+                        <Text
+                          style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1 }]}
+                          numberOfLines={2}
+                        >
+                          {parts.join(' · ')}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </EditorialCard>
+          ) : null}
+
           <EditorialCard>
             <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>
               Notas mais altas
@@ -350,5 +474,22 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
     borderBottomWidth: 1,
     gap: SPACING.sm,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+  },
+  retroPhotoCard: {
+    width: 84,
+    borderWidth: 1,
+    borderRadius: RADII.image,
+    overflow: 'hidden',
+  },
+  retroPhotoImg: {
+    width: 82,
+    height: 82,
   },
 });

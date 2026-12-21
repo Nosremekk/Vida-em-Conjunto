@@ -47,6 +47,33 @@ class CollectionRetrospective(BaseModel):
     top_items: list[RetrospectiveItemSummary] = Field(default_factory=list)
 
 
+class RetrospectivePhotoSummary(BaseModel):
+    id: str
+    upload_id: str
+    url: str
+    thumb_url: str
+    caption: str | None = None
+    taken_date: str
+    place_name: str | None = None
+
+
+class RetrospectiveMilestoneSummary(BaseModel):
+    id: str
+    title: str
+    event_date: str
+    kind: str
+    description: str | None = None
+
+
+class RetrospectiveTimelineWeek(BaseModel):
+    week_start: str
+    week_end: str
+    posts_count: int = 0
+    photos_count: int = 0
+    items_count: int = 0
+    milestones_count: int = 0
+
+
 class RetrospectiveResponse(BaseModel):
     period: RetrospectivePeriod
     range: DateRangeResponse
@@ -54,3 +81,6 @@ class RetrospectiveResponse(BaseModel):
     top_rated: list[RetrospectiveItemSummary] = Field(default_factory=list)
     biggest_divergences: list[RetrospectiveItemSummary] = Field(default_factory=list)
     by_collection: list[CollectionRetrospective] = Field(default_factory=list)
+    photos: list[RetrospectivePhotoSummary] = Field(default_factory=list)
+    milestones: list[RetrospectiveMilestoneSummary] = Field(default_factory=list)
+    timeline: list[RetrospectiveTimelineWeek] = Field(default_factory=list)

@@ -37,6 +37,7 @@ class PhotoUpdateRequest(BaseModel):
     caption: str | None = Field(default=None, max_length=500)
     taken_date: str | None = Field(default=None, max_length=10)
     place_id: str | None = None
+    is_favorite: bool | None = None
 
 
 class PhotoResponse(BaseModel):
@@ -50,6 +51,7 @@ class PhotoResponse(BaseModel):
     place_id: str | None
     place_name: str | None
     post_id: str | None
+    is_favorite: bool = False
     created_by: str
     author_display_name: str
     created_at: str
@@ -103,6 +105,7 @@ def _row_to_response(row: dict[str, Any]) -> PhotoResponse:
         place_id=row["place_id"],
         place_name=row["place_name"],
         post_id=row["post_id"],
+        is_favorite=bool(row.get("is_favorite", 0)),
         created_by=row["created_by"],
         author_display_name=row["author_display_name"],
         created_at=row["created_at"],
@@ -157,8 +160,9 @@ def _fetch_photo_by_id(conn: sqlite3.Connection, photo_id: str) -> dict[str, Any
     row = conn.execute(
         """
         SELECT ph.id, ph.upload_id, ph.caption, ph.taken_date, ph.kind,
-               ph.place_id, pl.name AS place_name, ph.post_id, ph.created_by,
-               u.display_name AS author_display_name, ph.created_at, ph.updated_at
+               ph.place_id, pl.name AS place_name, ph.post_id, ph.is_favorite,
+               ph.created_by, u.display_name AS author_display_name,
+               ph.created_at, ph.updated_at
         FROM photos ph
         JOIN users u ON u.id = ph.created_by
         LEFT JOIN places pl ON pl.id = ph.place_id
@@ -176,6 +180,7 @@ def list_photos(
     kind: PhotoKindFilter = "photo",
     place_id: str | None = None,
     month: str | None = None,
+    favorite: bool | None = None,
     q: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -192,6 +197,8 @@ def list_photos(
     if month and len(month.strip()) >= 7:
         clauses.append("substr(ph.taken_date, 1, 7) = ?")
         params.append(month.strip()[:7])
+    if favorite is True:
+        clauses.append("ph.is_favorite = 1")
     if q and q.strip():
         like = f"%{q.strip()}%"
         clauses.append(
@@ -204,8 +211,9 @@ def list_photos(
     rows = conn.execute(
         f"""
         SELECT ph.id, ph.upload_id, ph.caption, ph.taken_date, ph.kind,
-               ph.place_id, pl.name AS place_name, ph.post_id, ph.created_by,
-               u.display_name AS author_display_name, ph.created_at, ph.updated_at
+               ph.place_id, pl.name AS place_name, ph.post_id, ph.is_favorite,
+               ph.created_by, u.display_name AS author_display_name,
+               ph.created_at, ph.updated_at
         FROM photos ph
         JOIN users u ON u.id = ph.created_by
         LEFT JOIN places pl ON pl.id = ph.place_id
@@ -225,6 +233,7 @@ def list_photo_memories(
     kind: PhotoKindFilter = "photo",
     place_id: str | None = None,
     month: str | None = None,
+    favorite: bool | None = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[PhotoResponse]:
     clauses: list[str] = []
@@ -239,13 +248,16 @@ def list_photo_memories(
     if month and len(month.strip()) >= 7:
         clauses.append("substr(ph.taken_date, 1, 7) = ?")
         params.append(month.strip()[:7])
+    if favorite is True:
+        clauses.append("ph.is_favorite = 1")
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = conn.execute(
         f"""
         SELECT ph.id, ph.upload_id, ph.caption, ph.taken_date, ph.kind,
-               ph.place_id, pl.name AS place_name, ph.post_id, ph.created_by,
-               u.display_name AS author_display_name, ph.created_at, ph.updated_at
+               ph.place_id, pl.name AS place_name, ph.post_id, ph.is_favorite,
+               ph.created_by, u.display_name AS author_display_name,
+               ph.created_at, ph.updated_at
         FROM photos ph
         JOIN users u ON u.id = ph.created_by
         LEFT JOIN places pl ON pl.id = ph.place_id
@@ -360,6 +372,9 @@ async def update_photo(
     if "place_id" in payload.model_fields_set:
         fields.append("place_id = ?")
         params.append(payload.place_id or None)
+    if "is_favorite" in payload.model_fields_set and payload.is_favorite is not None:
+        fields.append("is_favorite = ?")
+        params.append(1 if payload.is_favorite else 0)
 
     if fields:
         fields.append("updated_at = ?")

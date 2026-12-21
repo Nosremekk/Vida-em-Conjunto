@@ -93,3 +93,77 @@ def get_capsules_counts_in_range(
         "capsules_created": int(created_row["cnt"]) if created_row else 0,
         "capsules_opened": int(opened_row["cnt"]) if opened_row else 0,
     }
+
+
+def get_photos_in_range(
+    conn: sqlite3.Connection,
+    *,
+    start_date: str,
+    end_date: str,
+    limit: int = 12,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    all_rows = conn.execute(
+        """
+        SELECT ph.id, ph.upload_id, ph.caption, ph.taken_date,
+               pl.name AS place_name
+        FROM photos ph
+        LEFT JOIN places pl ON pl.id = ph.place_id
+        WHERE ph.kind = 'photo'
+          AND ph.taken_date BETWEEN ? AND ?
+        ORDER BY ph.taken_date DESC, ph.created_at DESC
+        """,
+        (start_date, end_date),
+    ).fetchall()
+    rows_dicts = [dict(r) for r in all_rows]
+    dates = [r["taken_date"] for r in rows_dicts]
+    return rows_dicts[:limit], dates
+
+
+def get_milestones_in_range(
+    conn: sqlite3.Connection,
+    *,
+    start_date: str,
+    end_date: str,
+) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT id, title, event_date, kind, description
+        FROM milestones
+        ORDER BY event_date DESC
+        """
+    ).fetchall()
+    start_md = start_date[5:10]
+    end_md = end_date[5:10]
+    same_year = start_date[:4] == end_date[:4]
+    matched: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        ev_date = str(item["event_date"])[:10]
+        if start_date <= ev_date <= end_date:
+            matched.append(item)
+        elif item["kind"] == "recurring_annual":
+            md = ev_date[5:10]
+            if same_year:
+                if start_md <= md <= end_md:
+                    matched.append(item)
+            else:
+                if md >= start_md or md <= end_md:
+                    matched.append(item)
+    return matched
+
+
+def get_post_dates_in_range(
+    conn: sqlite3.Connection,
+    *,
+    start_date: str,
+    end_date: str,
+) -> list[str]:
+    rows = conn.execute(
+        """
+        SELECT substr(COALESCE(taken_at, created_at), 1, 10) AS effective_date
+        FROM posts
+        WHERE substr(COALESCE(taken_at, created_at), 1, 10) BETWEEN ? AND ?
+        """,
+        (start_date, end_date),
+    ).fetchall()
+    return [str(r["effective_date"]) for r in rows if r["effective_date"]]

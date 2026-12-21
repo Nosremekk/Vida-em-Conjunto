@@ -9,6 +9,7 @@ import {
   MapPin,
   Play,
   Plus,
+  Star,
   Trash2,
   X,
 } from 'lucide-react-native';
@@ -22,6 +23,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -108,6 +110,7 @@ export function PhotosScreen({
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
   const [kindFilter, setKindFilter] = useState<PhotoKindFilter>('photo');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [placeFilter, setPlaceFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -137,12 +140,13 @@ export function PhotosScreen({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    const cacheKey = `photos_${kindFilter}_${placeFilter ?? 'all'}`;
+    const cacheKey = `photos_${kindFilter}_${onlyFavorites ? 'fav' : 'all'}_${placeFilter ?? 'all'}`;
     try {
       const [photoList, placeList] = await Promise.all([
         api.listPhotos({
           kind: kindFilter,
           place_id: placeFilter ?? undefined,
+          favorite: onlyFavorites || undefined,
           q: searchQuery.trim() || undefined,
           limit: 150,
         }),
@@ -167,7 +171,24 @@ export function PhotosScreen({
       }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar fotos.');
     }
-  }, [kindFilter, placeFilter, searchQuery]);
+  }, [kindFilter, onlyFavorites, placeFilter, searchQuery]);
+
+  const handleToggleFavorite = async (photo: Photo) => {
+    setError(null);
+    try {
+      const updated = await api.updatePhoto(photo.id, { is_favorite: !photo.is_favorite });
+      setPhotos((prev) =>
+        onlyFavorites && !updated.is_favorite
+          ? prev.filter((p) => p.id !== photo.id)
+          : prev.map((p) => (p.id === photo.id ? updated : p)),
+      );
+      if (onlyFavorites && !updated.is_favorite) {
+        setViewerIndex(null);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar favorito.');
+    }
+  };
 
   useEffect(() => {
     void loadData();
@@ -363,6 +384,7 @@ export function PhotosScreen({
       const mems = await api.listPhotoMemories({
         kind: kindFilter,
         place_id: placeFilter ?? undefined,
+        favorite: onlyFavorites || undefined,
         limit: 20,
       });
       const list = mems.length > 0 ? mems : photos;
@@ -592,14 +614,14 @@ export function PhotosScreen({
       ) : null}
 
       {/* Filtros */}
-      <View style={[styles.rowBetween, { marginBottom: SPACING.sm }]}>
+      <View style={[styles.filterBar, { marginBottom: SPACING.sm }]}>
         <View style={[styles.row, { gap: SPACING.xs }]}>
           {(['photo', 'sketch', 'all'] as const).map((k) => (
             <Pressable
               key={k}
               onPress={() => setKindFilter(k)}
               style={[
-                styles.pill,
+                styles.filterPill,
                 {
                   borderColor: kindFilter === k ? colors.borderStrong : colors.border,
                   backgroundColor: kindFilter === k ? colors.surface : 'transparent',
@@ -611,16 +633,43 @@ export function PhotosScreen({
               </Text>
             </Pressable>
           ))}
+          <Pressable
+            onPress={() => setOnlyFavorites((v) => !v)}
+            style={[
+              styles.filterPill,
+              {
+                borderColor: onlyFavorites ? colors.accent : colors.border,
+                backgroundColor: onlyFavorites ? colors.accentSoft : 'transparent',
+              },
+            ]}
+          >
+            <View style={[styles.row, { gap: 4 }]}>
+              <Star
+                size={12}
+                color={onlyFavorites ? colors.accent : colors.textSecondary}
+                fill={onlyFavorites ? colors.accent : 'transparent'}
+                strokeWidth={ICON_STROKE_WIDTH}
+              />
+              <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>FAVORITOS</Text>
+            </View>
+          </Pressable>
         </View>
 
-        <View style={{ flex: 1, maxWidth: 220 }}>
-          <EditorialInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Buscar"
-            style={{ marginBottom: 0 }}
-          />
-        </View>
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Buscar"
+          placeholderTextColor={colors.textMuted}
+          style={[
+            TYPOGRAPHY.bodyUi,
+            styles.searchInput,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
+        />
       </View>
 
       {linkedPlaces.length > 0 ? (
@@ -704,6 +753,21 @@ export function PhotosScreen({
                       resizeMode={photo.kind === 'sketch' ? 'contain' : 'cover'}
                       style={styles.thumbImg}
                     />
+                    {photo.is_favorite ? (
+                      <View
+                        style={[
+                          styles.favCorner,
+                          { backgroundColor: colors.surface, borderColor: colors.border },
+                        ]}
+                      >
+                        <Star
+                          size={11}
+                          color={colors.accent}
+                          fill={colors.accent}
+                          strokeWidth={ICON_STROKE_WIDTH}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 </Pressable>
               ))}
@@ -725,6 +789,20 @@ export function PhotosScreen({
               {activePhoto ? ` · ${formatDateBr(activePhoto.taken_date)}` : ''}
             </Text>
             <View style={[styles.row, { gap: SPACING.sm }]}>
+              {activePhoto ? (
+                <Pressable
+                  onPress={() => void handleToggleFavorite(activePhoto)}
+                  style={styles.navIconBtn}
+                  accessibilityLabel={activePhoto.is_favorite ? 'Remover favorito' : 'Favoritar'}
+                >
+                  <Star
+                    size={18}
+                    color={activePhoto.is_favorite ? colors.accent : colors.textSecondary}
+                    fill={activePhoto.is_favorite ? colors.accent : 'transparent'}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                </Pressable>
+              ) : null}
               <Pressable
                 disabled={viewerIndex === null || viewerIndex <= 0}
                 onPress={() => setViewerIndex((i) => (i !== null && i > 0 ? i - 1 : i))}
@@ -1030,6 +1108,40 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: RADII.image,
     overflow: 'hidden',
+    position: 'relative',
+  },
+  favCorner: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    borderWidth: 1,
+    borderRadius: RADII.badge,
+    padding: 3,
+  },
+  filterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  filterPill: {
+    height: 34,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 140,
+    maxWidth: 220,
+    height: 34,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 0,
   },
   thumbImg: {
     width: '100%',

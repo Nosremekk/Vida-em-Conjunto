@@ -227,6 +227,7 @@ def _to_item_response(row: dict[str, Any]) -> CollectionItemResponse:
         review_b=row["review_b"],
         planned_for=row["planned_for"],
         consumed_at=row["consumed_at"],
+        is_favorite=bool(row.get("is_favorite", 0)),
         created_by=row["created_by"],
         updated_by=row["updated_by"],
         created_at=row["created_at"],
@@ -354,6 +355,7 @@ def list_collection_items(
     *,
     collection_id: str,
     status: str | None,
+    favorite: bool | None = None,
     q: str | None,
     sort: str | None,
     limit: int,
@@ -371,6 +373,7 @@ def list_collection_items(
         conn,
         collection_id=collection_id,
         status=status,
+        favorite=favorite,
         q=q,
         sort=effective_sort,
         limit=limit,
@@ -470,11 +473,12 @@ def update_item(
 
     diff: dict[str, Any] = {}
     for key, new_val in updates.items():
-        old_val = (
-            json.loads(existing["metadata_json"] or "{}")
-            if key == "metadata"
-            else existing.get(key)
-        )
+        if key == "metadata":
+            old_val = json.loads(existing["metadata_json"] or "{}")
+        elif key == "is_favorite":
+            old_val = bool(existing.get("is_favorite", 0))
+        else:
+            old_val = existing.get(key)
         if old_val != new_val:
             diff[key] = {"from": old_val, "to": new_val}
 
@@ -539,6 +543,7 @@ def list_planner(
     *,
     status: str | None,
     collection_id: str | None,
+    favorite: bool | None = None,
     limit: int,
     offset: int,
 ) -> PaginatedItemsResponse:
@@ -546,6 +551,26 @@ def list_planner(
         conn,
         status=status,
         collection_id=collection_id,
+        favorite=favorite,
+        limit=limit,
+        offset=offset,
+    )
+    return PaginatedItemsResponse(
+        items=[_to_item_response(r) for r in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def list_favorites(
+    conn: sqlite3.Connection,
+    *,
+    limit: int,
+    offset: int,
+) -> PaginatedItemsResponse:
+    rows, total = items_repo.list_favorite_items(
+        conn,
         limit=limit,
         offset=offset,
     )

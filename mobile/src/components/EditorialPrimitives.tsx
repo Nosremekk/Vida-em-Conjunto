@@ -356,12 +356,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: 'dashed',
     borderRadius: RADII.card,
-    paddingVertical: SPACING.xxl,
-    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
+    minHeight: 112,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyIcon: {
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.sm,
   },
   errorBanner: {
     borderWidth: 1,

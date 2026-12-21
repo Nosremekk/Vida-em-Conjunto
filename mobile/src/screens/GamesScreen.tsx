@@ -815,13 +815,14 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
           INICIAR NOVA PARTIDA
         </Text>
-        <View style={[styles.row, { gap: SPACING.sm }]}>
+        <View style={styles.newGameGrid}>
           {gameTypes.map((gt) =>
             gt.game_type === 'termo' ? (
               <EditorialButton
                 key="termo-free"
                 label="Termo Livre"
                 variant="secondary"
+                style={styles.newGameBtn}
                 icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
                 onPress={() => void handleCreateGame('termo', { mode: 'free' })}
               />
@@ -830,6 +831,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 key="crossword-free"
                 label="Cruzadas Livre"
                 variant={showCwConfig ? 'primary' : 'secondary'}
+                style={styles.newGameBtn}
                 icon={
                   <Plus
                     size={15}
@@ -844,6 +846,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 key={gt.game_type}
                 label={gt.display_name}
                 variant="secondary"
+                style={styles.newGameBtn}
                 icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
                 onPress={() => void handleCreateGame(gt.game_type)}
               />
@@ -1109,6 +1112,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SPACING.sm,
     flexWrap: 'wrap',
+  },
+  newGameGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
+  newGameBtn: {
+    flexGrow: 1,
+    flexBasis: '31%',
+    minWidth: 148,
+    paddingHorizontal: SPACING.md,
   },
   dailyCard: {
     flex: 1,

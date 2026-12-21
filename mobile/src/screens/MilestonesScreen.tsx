@@ -130,6 +130,17 @@ export function MilestonesScreen() {
     }
   };
 
+  // Cartão principal no topo: prioriza data passada/anual mais antiga (início do casal) ou próximo marco
+  const featuredMilestone = React.useMemo(() => {
+    if (items.length === 0) return null;
+    const pastOrAnnual = items
+      .filter((m) => m.kind === 'past' || m.kind === 'recurring_annual')
+      .sort((a, b) => a.event_date.localeCompare(b.event_date));
+    if (pastOrAnnual.length > 0) return pastOrAnnual[0];
+    const upcoming = [...items].sort((a, b) => a.days_count - b.days_count);
+    return upcoming[0] ?? null;
+  }, [items]);
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -169,6 +180,63 @@ export function MilestonesScreen() {
         <ErrorBanner message={error} />
         <StatusBanner message={statusMsg} />
       </View>
+
+      {/* Cartão principal de contagem */}
+      <EditorialCard style={{ marginBottom: SPACING.lg }}>
+        {featuredMilestone ? (
+          <View style={styles.rowBetween}>
+            <View style={{ flex: 1 }}>
+              <Text style={[TYPOGRAPHY.label, { color: colors.accent }]}>
+                CONTAGEM PRINCIPAL · {formatDateBr(featuredMilestone.event_date)}
+              </Text>
+              <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary, marginTop: 4 }]}>
+                {featuredMilestone.title}
+              </Text>
+              {featuredMilestone.description ? (
+                <Text
+                  style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 2 }]}
+                  numberOfLines={2}
+                >
+                  {featuredMilestone.description}
+                </Text>
+              ) : null}
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text
+                style={[
+                  TYPOGRAPHY.mono,
+                  { color: colors.accent, fontSize: 28, lineHeight: 32, fontWeight: '600' },
+                ]}
+              >
+                {Math.abs(featuredMilestone.days_count)}
+              </Text>
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, marginTop: 2 }]}>
+                {featuredMilestone.counter_label.toUpperCase()}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.rowBetween}>
+            <View style={{ flex: 1 }}>
+              <Text style={[TYPOGRAPHY.label, { color: colors.textMuted }]}>
+                CONTAGEM PRINCIPAL
+              </Text>
+              <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 4 }]}>
+                Defina a data principal do casal para acompanhar os dias juntos aqui no topo.
+              </Text>
+            </View>
+            <EditorialButton
+              label="Definir data"
+              variant="secondary"
+              onPress={() => {
+                setEditingId(null);
+                setKind('past');
+                setShowForm(true);
+              }}
+            />
+          </View>
+        )}
+      </EditorialCard>
 
       {showForm ? (
         <EditorialCard style={{ marginBottom: SPACING.lg }}>

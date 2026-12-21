@@ -12,9 +12,12 @@ from app.schemas.retrospectives import (
     CollectionRetrospective,
     DateRangeResponse,
     RetrospectiveItemSummary,
+    RetrospectiveMilestoneSummary,
     RetrospectivePeriod,
+    RetrospectivePhotoSummary,
     RetrospectiveResponse,
     RetrospectiveSummary,
+    RetrospectiveTimelineWeek,
 )
 
 
@@ -130,6 +133,22 @@ def generate_retrospective(
         start_date=start_date,
         end_date=end_date,
     )
+    photo_rows, all_photo_dates = retro_repo.get_photos_in_range(
+        conn,
+        start_date=start_date,
+        end_date=end_date,
+        limit=12,
+    )
+    milestone_rows = retro_repo.get_milestones_in_range(
+        conn,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    post_dates = retro_repo.get_post_dates_in_range(
+        conn,
+        start_date=start_date,
+        end_date=end_date,
+    )
 
     items = [_to_item_summary(r) for r in completed_rows]
     rated_scores = [i.rating_avg for i in items if i.rating_avg is not None]
@@ -171,6 +190,89 @@ def generate_retrospective(
         )
     by_collection.sort(key=lambda c: (-c.completed_count, c.collection_name.lower()))
 
+    photos_summary = [
+        RetrospectivePhotoSummary(
+            id=r["id"],
+            upload_id=r["upload_id"],
+            url=f"/api/v1/uploads/{r['upload_id']}",
+            thumb_url=f"/api/v1/uploads/{r['upload_id']}?thumb=true",
+            caption=r["caption"],
+            taken_date=r["taken_date"],
+            place_name=r["place_name"],
+        )
+        for r in photo_rows
+    ]
+
+    milestones_summary = [
+        RetrospectiveMilestoneSummary(
+            id=r["id"],
+            title=r["title"],
+            event_date=r["event_date"],
+            kind=r["kind"],
+            description=r["description"],
+        )
+        for r in milestone_rows
+    ]
+
+    # Mini linha do tempo agrupada por semana (segunda a domingo) dentro do período
+    start_dt_obj = date.fromisoformat(start_date)
+    end_dt_obj = date.fromisoformat(end_date)
+    week_buckets: dict[str, dict[str, Any]] = {}
+
+    def _bucket_for(iso_day: str) -> dict[str, Any] | None:
+        try:
+            d = date.fromisoformat(iso_day[:10])
+        except ValueError:
+            return None
+        if d < start_dt_obj or d > end_dt_obj:
+            return None
+        w_start = max(start_dt_obj, d - timedelta(days=d.weekday()))
+        w_end = min(end_dt_obj, w_start + timedelta(days=6))
+        key = w_start.isoformat()
+        if key not in week_buckets:
+            week_buckets[key] = {
+                "week_start": w_start.isoformat(),
+                "week_end": w_end.isoformat(),
+                "posts_count": 0,
+                "photos_count": 0,
+                "items_count": 0,
+                "milestones_count": 0,
+            }
+        return week_buckets[key]
+
+    for dt_str in post_dates:
+        b = _bucket_for(dt_str)
+        if b is not None:
+            b["posts_count"] += 1
+    for dt_str in all_photo_dates:
+        b = _bucket_for(dt_str)
+        if b is not None:
+            b["photos_count"] += 1
+    for it in items:
+        if it.consumed_at:
+            b = _bucket_for(it.consumed_at)
+            if b is not None:
+                b["items_count"] += 1
+    for ms in milestones_summary:
+        # Para anuais recorrentes, mapeia para o ano do início do período se fora do range exato
+        ms_day = ms.event_date[:10]
+        b = _bucket_for(ms_day)
+        if b is None and ms.kind == "recurring_annual":
+            for yr in {start_dt_obj.year, end_dt_obj.year}:
+                candidate = f"{yr}-{ms_day[5:10]}"
+                b = _bucket_for(candidate)
+                if b is not None:
+                    break
+        if b is not None:
+            b["milestones_count"] += 1
+
+    timeline = [
+        RetrospectiveTimelineWeek(**week_buckets[k])
+        for k in sorted(week_buckets.keys(), reverse=True)
+    ]
+
+    total_photos = max(posts_counts["photos_shared"], len(all_photo_dates))
+
     return RetrospectiveResponse(
         period=period,
         range=DateRangeResponse(start=start_date, end=end_date),
@@ -178,7 +280,7 @@ def generate_retrospective(
             items_completed=len(items),
             posts_diary=posts_counts["posts_diary"],
             notes_sent=posts_counts["notes_sent"],
-            photos_shared=posts_counts["photos_shared"],
+            photos_shared=total_photos,
             capsules_created=capsules_counts["capsules_created"],
             capsules_opened=capsules_counts["capsules_opened"],
             avg_rating_couple=avg_rating_couple,
@@ -186,4 +288,7 @@ def generate_retrospective(
         top_rated=top_rated,
         biggest_divergences=biggest_divergences,
         by_collection=by_collection,
+        photos=photos_summary,
+        milestones=milestones_summary,
+        timeline=timeline,
     )

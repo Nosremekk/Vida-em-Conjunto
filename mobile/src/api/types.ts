@@ -92,6 +92,7 @@ export interface CollectionItem {
   review_b: string | null;
   planned_for: string | null;
   consumed_at: string | null;
+  is_favorite: boolean;
   created_by: string;
   updated_by: string;
   created_at: string;
@@ -221,6 +222,30 @@ export interface RetrospectiveResponse {
     avg_rating: number | null;
     top_items: RetrospectiveItemSummary[];
   }[];
+  photos: {
+    id: string;
+    upload_id: string;
+    url: string;
+    thumb_url: string;
+    caption: string | null;
+    taken_date: string;
+    place_name: string | null;
+  }[];
+  milestones: {
+    id: string;
+    title: string;
+    event_date: string;
+    kind: string;
+    description: string | null;
+  }[];
+  timeline: {
+    week_start: string;
+    week_end: string;
+    posts_count: number;
+    photos_count: number;
+    items_count: number;
+    milestones_count: number;
+  }[];
 }
 
 export interface GameTypeInfo {
@@ -346,6 +371,7 @@ export interface Photo {
   place_id: string | null;
   place_name: string | null;
   post_id: string | null;
+  is_favorite: boolean;
   created_by: string;
   author_display_name: string;
   created_at: string;

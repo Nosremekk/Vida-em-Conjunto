@@ -99,6 +99,7 @@ class CollectionItemUpdateRequest(BaseModel):
     review_b: str | None = Field(default=None, max_length=5000)
     planned_for: str | None = Field(default=None, max_length=32)
     consumed_at: str | None = Field(default=None, max_length=32)
+    is_favorite: bool | None = None
 
 
 class CollectionItemResponse(BaseModel):
@@ -121,6 +122,7 @@ class CollectionItemResponse(BaseModel):
     review_b: str | None = None
     planned_for: str | None = None
     consumed_at: str | None = None
+    is_favorite: bool = False
     created_by: str
     updated_by: str
     created_at: str

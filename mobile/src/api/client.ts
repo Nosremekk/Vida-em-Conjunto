@@ -5,16 +5,19 @@ import {
   AuthTokenResponse,
   Capsule,
   CapsuleKind,
+  ChecklistItem,
   Collection,
   CollectionItem,
   CollectionKind,
   Game,
   GameDetail,
   GameTypeInfo,
+  GlobalSearchResponse,
   ItemStatus,
   MeResponse,
   Milestone,
   MilestoneKind,
+  OnThisDayPost,
   PaginatedResponse,
   Place,
   PlaceCategory,
@@ -244,6 +247,16 @@ class ApiClient {
     return this.request<UploadResponse>('/api/v1/uploads', {
       method: 'POST',
       body: formData,
+    });
+  }
+
+  uploadImageBase64(
+    dataBase64: string,
+    kind: 'avatar' | 'cover' | 'post' | 'capsule' = 'post',
+  ): Promise<UploadResponse> {
+    return this.request<UploadResponse>('/api/v1/uploads/base64', {
+      method: 'POST',
+      body: JSON.stringify({ kind, data_base64: dataBase64 }),
     });
   }
 
@@ -533,6 +546,75 @@ class ApiClient {
 
   deletePlace(placeId: string): Promise<void> {
     return this.request<void>(`/api/v1/places/${placeId}`, { method: 'DELETE' });
+  }
+
+  // ---- Posts Update & On This Day ----
+  updatePost(
+    postId: string,
+    payload: Partial<{
+      body: string;
+      send_to_widget: boolean;
+    }>,
+  ): Promise<Post> {
+    return this.request<Post>(`/api/v1/posts/${postId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getOnThisDay(): Promise<OnThisDayPost[]> {
+    return this.request<OnThisDayPost[]>('/api/v1/feed/on-this-day');
+  }
+
+  // ---- Global Search ----
+  globalSearch(q: string): Promise<GlobalSearchResponse> {
+    const qs = new URLSearchParams({ q }).toString();
+    return this.request<GlobalSearchResponse>(`/api/v1/search?${qs}`);
+  }
+
+  // ---- Checklist ----
+  listChecklist(): Promise<ChecklistItem[]> {
+    return this.request<ChecklistItem[]>('/api/v1/checklist');
+  }
+
+  createChecklistItem(text: string): Promise<ChecklistItem> {
+    return this.request<ChecklistItem>('/api/v1/checklist', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    });
+  }
+
+  updateChecklistItem(
+    itemId: string,
+    payload: Partial<{ text: string; is_done: boolean }>,
+  ): Promise<ChecklistItem> {
+    return this.request<ChecklistItem>(`/api/v1/checklist/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteChecklistItem(itemId: string): Promise<void> {
+    return this.request<void>(`/api/v1/checklist/${itemId}`, { method: 'DELETE' });
+  }
+
+  clearCompletedChecklist(): Promise<void> {
+    return this.request<void>('/api/v1/checklist/completed', { method: 'DELETE' });
+  }
+
+  // ---- Year Book HTML ----
+  async getYearBookHtml(year: number): Promise<string> {
+    const headers: Record<string, string> = {};
+    if (this.accessToken) {
+      headers.Authorization = `Bearer ${this.accessToken}`;
+    }
+    const res = await fetch(`${API_BASE_URL}/api/v1/retrospectives/year-book/${year}`, {
+      headers,
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, 'YEAR_BOOK_ERROR', 'Erro ao gerar Caderno do Ano.');
+    }
+    return res.text();
   }
 }
 

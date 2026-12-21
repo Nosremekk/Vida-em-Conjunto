@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image as ImageIcon, Lock, LockOpen, Plus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Capsule } from '../api/types';
@@ -29,6 +29,7 @@ export function CapsulesScreen() {
   const [releaseDate, setReleaseDate] = useState('');
   const [payloadText, setPayloadText] = useState('');
   const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,8 +113,24 @@ export function CapsulesScreen() {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadCapsules();
+    setRefreshing(false);
+  };
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <View style={styles.rowBetween}>
         <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Cápsulas</Text>
         <EditorialButton

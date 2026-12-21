@@ -1,6 +1,6 @@
-import { BookOpen, FolderPlus, Plus, Shuffle } from 'lucide-react-native';
+import { BookOpen, FolderPlus, Pencil, Plus, Shuffle } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Collection, CollectionItem, CollectionKind, ItemStatus, UserPublic } from '../api/types';
@@ -12,10 +12,12 @@ import {
   EmptyState,
   ErrorBanner,
   HairlineDivider,
+  OfflineBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatRating } from '../utils/format';
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -54,33 +56,69 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   const [itemStatus, setItemStatus] = useState<ItemStatus>('planejado');
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editItemTitle, setEditItemTitle] = useState('');
+  const [editItemSubtitle, setEditItemSubtitle] = useState('');
   const [myRating, setMyRating] = useState('');
   const [myReview, setMyReview] = useState('');
   const [pickedItem, setPickedItem] = useState<CollectionItem | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
 
   const loadCollections = useCallback(async () => {
     try {
       const [list, meRes] = await Promise.all([api.listCollections(), api.getMe()]);
       setCollections(list);
       setPartner(meRes.partner);
+      setOfflineMode(false);
+      await setCached('collections_list', list);
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        const cached = await getCached<Collection[]>('collections_list');
+        if (cached) {
+          setCollections(cached);
+          setOfflineMode(true);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar coleções.');
     }
   }, []);
 
   const loadItems = useCallback(async () => {
+    const cacheKey = `collection_items_${selectedCollectionId}`;
     try {
       if (selectedCollectionId === 'planner') {
         const res = await api.listPlanner();
         setItems(res.items);
+        setOfflineMode(false);
+        setError(null);
+        await setCached(cacheKey, res.items.slice(0, 25));
       } else {
         const res = await api.listCollectionItems(selectedCollectionId);
         setItems(res.items);
+        setOfflineMode(false);
+        setError(null);
+        await setCached(cacheKey, res.items.slice(0, 25));
       }
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        const cached = await getCached<CollectionItem[]>(cacheKey);
+        if (cached) {
+          setItems(cached);
+          setOfflineMode(true);
+          setError(null);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar fichas.');
     }
   }, [selectedCollectionId]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([loadCollections(), loadItems()]);
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     void loadCollections();
@@ -124,6 +162,8 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
 
   const startRating = (item: CollectionItem) => {
     setEditingItemId(item.id);
+    setEditItemTitle(item.title);
+    setEditItemSubtitle(item.subtitle ?? '');
     const currentRating = currentUser.role === 'partner_a' ? item.rating_a : item.rating_b;
     const currentReview = currentUser.role === 'partner_a' ? item.review_a : item.review_b;
     setMyRating(currentRating !== null ? String(currentRating) : '');
@@ -138,10 +178,14 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
       return;
     }
     try {
+      const basePatch: Record<string, unknown> = {
+        title: editItemTitle.trim() || undefined,
+        subtitle: editItemSubtitle.trim() || null,
+      };
       const patch =
         currentUser.role === 'partner_a'
-          ? { rating_a: parsed, review_a: myReview.trim() || null }
-          : { rating_b: parsed, review_b: myReview.trim() || null };
+          ? { ...basePatch, rating_a: parsed, review_a: myReview.trim() || null }
+          : { ...basePatch, rating_b: parsed, review_b: myReview.trim() || null };
       await api.updateItem(itemId, patch);
       setEditingItemId(null);
       await loadItems();
@@ -192,7 +236,17 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
     'Parceiro B';
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <View style={styles.rowBetween}>
         <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Estante</Text>
         <View style={[styles.row, { gap: SPACING.sm }]}>
@@ -211,7 +265,10 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
         </View>
       </View>
 
-      <ErrorBanner message={error} />
+      <View style={{ marginTop: SPACING.sm }}>
+        <OfflineBanner visible={offlineMode} />
+        <ErrorBanner message={error} />
+      </View>
 
       {pickedItem ? (
         <EditorialCard accentBorder style={{ marginTop: SPACING.md }}>
@@ -466,6 +523,18 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
             {editingItemId === item.id ? (
               <View>
                 <EditorialInput
+                  label="Título"
+                  value={editItemTitle}
+                  onChangeText={setEditItemTitle}
+                  placeholder=""
+                />
+                <EditorialInput
+                  label="Subtítulo / Autor / Diretor"
+                  value={editItemSubtitle}
+                  onChangeText={setEditItemSubtitle}
+                  placeholder=""
+                />
+                <EditorialInput
                   label={`Sua nota (${currentUser.display_name}) — 0 a 10`}
                   value={myRating}
                   onChangeText={setMyRating}
@@ -482,7 +551,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                 />
                 <View style={[styles.row, { gap: SPACING.sm }]}>
                   <EditorialButton
-                    label="Salvar avaliação"
+                    label="Salvar alterações"
                     onPress={() => void handleSaveRating(item.id)}
                   />
                   <EditorialButton
@@ -494,8 +563,9 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
               </View>
             ) : (
               <EditorialButton
-                label="Registrar minha nota e resenha"
+                label="Editar ficha, nota e resenha"
                 variant="secondary"
+                icon={<Pencil size={15} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />}
                 onPress={() => startRating(item)}
               />
             )}

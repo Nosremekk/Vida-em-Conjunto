@@ -1,6 +1,6 @@
-import { Calendar, Plus, Trash2 } from 'lucide-react-native';
+import { Calendar, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Milestone, MilestoneKind } from '../api/types';
@@ -10,12 +10,14 @@ import {
   EditorialInput,
   EmptyState,
   ErrorBanner,
+  OfflineBanner,
   StatusBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
-import { formatShortDate } from '../utils/format';
+import { getCached, isNetworkFailure, setCached } from '../utils/cache';
+import { formatDateBr, formatShortDate, parseBrDateToIso } from '../utils/format';
 
 const KIND_LABELS: Record<MilestoneKind, string> = {
   past: 'Passado',
@@ -27,10 +29,13 @@ export function MilestonesScreen() {
   const { colors } = useTheme();
   const [items, setItems] = useState<Milestone[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [kind, setKind] = useState<MilestoneKind>('past');
+  const [refreshing, setRefreshing] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -39,10 +44,28 @@ export function MilestonesScreen() {
     try {
       const list = await api.listMilestones();
       setItems(list);
+      setOfflineMode(false);
+      setError(null);
+      await setCached('milestones', list.slice(0, 30));
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        const cached = await getCached<Milestone[]>('milestones');
+        if (cached) {
+          setItems(cached);
+          setOfflineMode(true);
+          setError(null);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar marcos.');
     }
   }, []);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadMilestones();
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     void loadMilestones();
@@ -50,30 +73,51 @@ export function MilestonesScreen() {
 
   const handleCreate = async () => {
     if (!title.trim() || !eventDate.trim()) {
-      setError('Informe título e data no formato YYYY-MM-DD.');
+      setError('Informe título e data (DD/MM/AAAA).');
       return;
     }
     setSubmitting(true);
     setError(null);
     setStatusMsg(null);
     try {
-      await api.createMilestone({
-        title: title.trim(),
-        description: description.trim() || null,
-        event_date: eventDate.trim(),
-        kind,
-      });
+      const isoDate = parseBrDateToIso(eventDate);
+      if (editingId) {
+        await api.updateMilestone(editingId, {
+          title: title.trim(),
+          description: description.trim() || null,
+          event_date: isoDate,
+          kind,
+        });
+        setStatusMsg('Marco atualizado.');
+      } else {
+        await api.createMilestone({
+          title: title.trim(),
+          description: description.trim() || null,
+          event_date: isoDate,
+          kind,
+        });
+        setStatusMsg('Marco registrado.');
+      }
       setTitle('');
       setDescription('');
       setEventDate('');
+      setEditingId(null);
       setShowForm(false);
-      setStatusMsg('Marco registrado.');
       await loadMilestones();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar marco.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const startEdit = (m: Milestone) => {
+    setEditingId(m.id);
+    setTitle(m.title);
+    setDescription(m.description ?? '');
+    setEventDate(formatDateBr(m.event_date));
+    setKind(m.kind);
+    setShowForm(true);
   };
 
   const handleDelete = async (id: string) => {
@@ -87,18 +131,41 @@ export function MilestonesScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <View style={styles.rowBetween}>
         <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Marcos</Text>
         <EditorialButton
           label={showForm ? 'Fechar' : 'Novo marco'}
           variant="secondary"
-          icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-          onPress={() => setShowForm((v) => !v)}
+          icon={
+            showForm ? undefined : (
+              <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+            )
+          }
+          onPress={() => {
+            if (showForm) {
+              setEditingId(null);
+              setTitle('');
+              setDescription('');
+              setEventDate('');
+            }
+            setShowForm((v) => !v);
+          }}
         />
       </View>
 
       <View style={{ marginTop: SPACING.md }}>
+        <OfflineBanner visible={offlineMode} />
         <ErrorBanner message={error} />
         <StatusBanner message={statusMsg} />
       </View>
@@ -112,7 +179,7 @@ export function MilestonesScreen() {
             placeholder=""
           />
           <EditorialInput
-            label="Data (YYYY-MM-DD)"
+            label="Data (DD/MM/AAAA)"
             value={eventDate}
             onChangeText={setEventDate}
             mono
@@ -170,9 +237,14 @@ export function MilestonesScreen() {
                   {formatShortDate(m.event_date)}
                 </Text>
               </View>
-              <Pressable onPress={() => void handleDelete(m.id)}>
-                <Trash2 size={16} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
-              </Pressable>
+              <View style={[styles.row, { gap: SPACING.md }]}>
+                <Pressable onPress={() => startEdit(m)} accessibilityLabel="Editar marco">
+                  <Pencil size={16} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                </Pressable>
+                <Pressable onPress={() => void handleDelete(m.id)}>
+                  <Trash2 size={16} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+                </Pressable>
+              </View>
             </View>
 
             <View style={[styles.rowBetween, { marginTop: SPACING.md, alignItems: 'flex-end' }]}>

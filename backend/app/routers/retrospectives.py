@@ -3,12 +3,24 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import HTMLResponse
 
 from app.dependencies import CurrentUserDep, DbDep
 from app.schemas.retrospectives import RetrospectivePeriod, RetrospectiveResponse
 from app.services import retrospectives as retro_service
+from app.services.year_book import render_year_book_html
 
 router = APIRouter(prefix="/api/v1", tags=["retrospectives"])
+
+
+@router.get("/retrospectives/year-book/{year}", response_class=HTMLResponse)
+def get_year_book(
+    year: int,
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+) -> HTMLResponse:
+    html_content = render_year_book_html(conn, year)
+    return HTMLResponse(content=html_content)
 
 
 @router.get("/retrospectives", response_model=RetrospectiveResponse)

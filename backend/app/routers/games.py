@@ -118,6 +118,12 @@ async def submit_move(
                 "termination_reason": game.termination_reason,
             },
         )
+        if game.game_type in ("sudoku", "termo"):
+            title = "Sudoku concluído" if game.game_type == "sudoku" else "Termo encerrado"
+            await ntfy_service.notify(
+                title=title,
+                message=f"{current_user['display_name']} finalizou a partida.",
+            )
     else:
         await ntfy_service.notify(
             title=f"Sua vez em {game.game_type}",

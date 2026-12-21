@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Flag, Gamepad2, Plus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Game, GameDetail, GameTypeInfo, UserPublic } from '../api/types';
@@ -12,6 +12,7 @@ import {
   EmptyState,
   ErrorBanner,
   HairlineDivider,
+  OfflineBanner,
   StatusBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
@@ -23,6 +24,7 @@ import { TermoBoard } from '../components/games/TermoBoard';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateBr } from '../utils/format';
 
 const GAME_LABELS: Record<string, string> = {
@@ -80,6 +82,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [activeGame, setActiveGame] = useState<GameDetail | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [sharedTermoIds, setSharedTermoIds] = useState<Record<string, boolean>>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,13 +94,46 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         api.listGames({ limit: 100 }),
         api.getMe(),
       ]);
-      setGameTypes(typesRes.filter((t) => ALLOWED_GAME_TYPES.has(t.game_type)));
-      setGames(gamesRes.items.filter((g) => ALLOWED_GAME_TYPES.has(g.game_type)));
+      const filteredTypes = typesRes.filter((t) => ALLOWED_GAME_TYPES.has(t.game_type));
+      const filteredGames = gamesRes.items.filter((g) => ALLOWED_GAME_TYPES.has(g.game_type));
+      setGameTypes(filteredTypes);
+      setGames(filteredGames);
       setPartner(meRes.partner);
+      setOfflineMode(false);
+      setError(null);
+      await setCached('games_list', {
+        gameTypes: filteredTypes,
+        games: filteredGames.slice(0, 20),
+        partner: meRes.partner,
+      });
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        const cached = await getCached<{
+          gameTypes: GameTypeInfo[];
+          games: Game[];
+          partner: UserPublic | null;
+        }>('games_list');
+        if (cached) {
+          setGameTypes(cached.gameTypes);
+          setGames(cached.games);
+          setPartner(cached.partner);
+          setOfflineMode(true);
+          setError(null);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar jogos.');
     }
   }, []);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadList();
+    if (activeGame) {
+      await loadDetail(activeGame.id);
+    }
+    setRefreshing(false);
+  };
 
   const loadDetail = useCallback(async (gameId: string) => {
     try {
@@ -445,11 +482,22 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}>
         Jogos
       </Text>
 
+      <OfflineBanner visible={offlineMode} />
       <ErrorBanner message={error} />
       <StatusBanner message={statusMsg} />
 

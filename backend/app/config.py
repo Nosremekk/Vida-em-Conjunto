@@ -37,6 +37,7 @@ class Settings(BaseSettings):
 
     expo_push_enabled: bool = False
     ntfy_enabled: bool = False
+    ntfy_url: str = ""
     ntfy_base_url: str = ""
     ntfy_topic: str = "diario-casal"
     ntfy_token: str = ""

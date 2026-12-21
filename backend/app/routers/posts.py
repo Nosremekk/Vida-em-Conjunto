@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Response, status
 
@@ -24,6 +26,76 @@ from app.services import posts as posts_service
 from app.services.push import WidgetPushPayload
 
 router = APIRouter(prefix="/api/v1", tags=["posts", "widget"])
+SAO_PAULO_TZ = ZoneInfo("America/Sao_Paulo")
+
+
+class OnThisDayPostResponse(PostResponse):
+    years_ago: int
+
+
+@router.get("/feed/on-this-day", response_model=list[OnThisDayPostResponse])
+def get_on_this_day(
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+    ref_date: str | None = None,
+) -> list[OnThisDayPostResponse]:
+    if ref_date and len(ref_date) >= 10:
+        ref_year = int(ref_date[:4])
+        mm_dd = ref_date[5:10]
+    else:
+        today = datetime.now(SAO_PAULO_TZ).date()
+        ref_year = today.year
+        mm_dd = f"{today.month:02d}-{today.day:02d}"
+
+    rows = conn.execute(
+        """
+        SELECT p.id, p.author_id, u.role AS author_role, u.display_name AS author_display_name,
+               u.accent_color AS author_accent_color,
+               u.avatar_upload_id AS author_avatar_upload_id,
+               p.kind, p.body, p.photo_upload_id, p.send_to_widget, p.taken_at,
+               p.created_at, p.updated_at,
+               (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments_count,
+               CAST(substr(COALESCE(p.taken_at, p.created_at), 1, 4) AS INTEGER) AS post_year
+        FROM posts p
+        JOIN users u ON u.id = p.author_id
+        WHERE substr(COALESCE(p.taken_at, p.created_at), 6, 5) = ?
+          AND CAST(substr(COALESCE(p.taken_at, p.created_at), 1, 4) AS INTEGER) < ?
+        ORDER BY COALESCE(p.taken_at, p.created_at) DESC
+        LIMIT 10
+        """,
+        (mm_dd, ref_year),
+    ).fetchall()
+
+    results: list[OnThisDayPostResponse] = []
+    for r in rows:
+        row_dict = dict(r)
+        years_ago = max(1, ref_year - int(row_dict["post_year"]))
+        photo_id = row_dict["photo_upload_id"]
+        avatar_id = row_dict["author_avatar_upload_id"]
+        results.append(
+            OnThisDayPostResponse(
+                id=row_dict["id"],
+                author_id=row_dict["author_id"],
+                author_role=row_dict["author_role"],
+                author_display_name=row_dict["author_display_name"],
+                author_accent_color=row_dict["author_accent_color"],
+                author_avatar_url=(
+                    f"/api/v1/uploads/{avatar_id}?thumb=true" if avatar_id else None
+                ),
+                kind=row_dict["kind"],
+                body=row_dict["body"],
+                photo_upload_id=photo_id,
+                photo_url=f"/api/v1/uploads/{photo_id}" if photo_id else None,
+                photo_thumb_url=f"/api/v1/uploads/{photo_id}?thumb=true" if photo_id else None,
+                send_to_widget=bool(row_dict["send_to_widget"]),
+                taken_at=row_dict["taken_at"],
+                comments_count=int(row_dict["comments_count"] or 0),
+                created_at=row_dict["created_at"],
+                updated_at=row_dict["updated_at"],
+                years_ago=years_ago,
+            )
+        )
+    return results
 
 
 @router.get("/posts", response_model=PaginatedPostsResponse)
@@ -88,6 +160,12 @@ async def create_post(
             title=f"Novo destaque no widget ({post.author_display_name})",
             message=post.body[:160],
         )
+    else:
+        label = "Novo recado" if post.kind == "note" else "Novo registro no Diário"
+        await ntfy_service.notify(
+            title=f"{label} ({post.author_display_name})",
+            message=post.body[:160],
+        )
     return post
 
 
@@ -136,6 +214,12 @@ async def update_post(
         )
         await ntfy_service.notify(
             title=f"Novo destaque no widget ({post.author_display_name})",
+            message=post.body[:160],
+        )
+    else:
+        label = "Novo recado" if post.kind == "note" else "Novo registro no Diário"
+        await ntfy_service.notify(
+            title=f"{label} ({post.author_display_name})",
             message=post.body[:160],
         )
     return post

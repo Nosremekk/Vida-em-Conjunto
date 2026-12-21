@@ -293,3 +293,38 @@ export interface Place {
   created_at: string;
   updated_at: string;
 }
+
+export interface OnThisDayPost extends Post {
+  years_ago: number;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  is_done: boolean;
+  created_by: string;
+  done_by: string | null;
+  created_at: string;
+  done_at: string | null;
+}
+
+export type SearchResultType = 'post' | 'item' | 'place' | 'milestone';
+
+export interface SearchHit {
+  id: string;
+  type: SearchResultType;
+  title: string;
+  snippet: string | null;
+  date: string | null;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  total: number;
+  results: {
+    posts: SearchHit[];
+    items: SearchHit[];
+    places: SearchHit[];
+    milestones: SearchHit[];
+  };
+}

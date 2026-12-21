@@ -20,11 +20,13 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  CheckSquare,
   Feather,
   Gamepad2,
   Lock,
   MapPin,
   MoreHorizontal,
+  Search,
   User,
   X,
 } from 'lucide-react-native';
@@ -43,7 +45,9 @@ import { api } from './api/client';
 import { UserPublic } from './api/types';
 import { realtime } from './api/ws';
 import { AvatarBadge, HairlineDivider } from './components/EditorialPrimitives';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { CapsulesScreen } from './screens/CapsulesScreen';
+import { ChecklistScreen } from './screens/ChecklistScreen';
 import { CollectionsScreen } from './screens/CollectionsScreen';
 import { FeedScreen } from './screens/FeedScreen';
 import { GamesScreen } from './screens/GamesScreen';
@@ -60,6 +64,7 @@ type TabKey =
   | 'collections'
   | 'places'
   | 'milestones'
+  | 'checklist'
   | 'capsules'
   | 'retrospectives'
   | 'games'
@@ -70,6 +75,7 @@ const DESKTOP_NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon:
     { key: 'feed', label: 'Diário', Icon: Feather },
     { key: 'collections', label: 'Estante', Icon: BookOpen },
     { key: 'places', label: 'Lugares', Icon: MapPin },
+    { key: 'checklist', label: 'Lista', Icon: CheckSquare },
     { key: 'milestones', label: 'Marcos', Icon: Calendar },
     { key: 'capsules', label: 'Cápsulas', Icon: Lock },
     { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
@@ -84,13 +90,20 @@ const MOBILE_PRIMARY_TABS: { key: TabKey; label: string; Icon: typeof Feather }[
 ];
 
 const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
+  { key: 'checklist', label: 'Lista', Icon: CheckSquare },
   { key: 'places', label: 'Lugares', Icon: MapPin },
   { key: 'milestones', label: 'Marcos', Icon: Calendar },
   { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
   { key: 'profile', label: 'Perfil', Icon: User },
 ];
 
-const MORE_TAB_KEYS = new Set<TabKey>(['places', 'milestones', 'retrospectives', 'profile']);
+const MORE_TAB_KEYS = new Set<TabKey>([
+  'checklist',
+  'places',
+  'milestones',
+  'retrospectives',
+  'profile',
+]);
 
 function AppShell() {
   const { colors } = useTheme();
@@ -102,6 +115,7 @@ function AppShell() {
   const [user, setUser] = useState<UserPublic | null>(null);
   const [tab, setTab] = useState<TabKey>('feed');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
     api.setOnAuthExpired(() => {
@@ -209,26 +223,36 @@ function AppShell() {
             </View>
           ) : null}
 
-          <Pressable
-            onPress={() => setTab('profile')}
-            style={styles.profileTrigger}
-            accessibilityLabel="Abrir perfil"
-          >
-            <AvatarBadge
-              name={user.display_name}
-              avatarUrl={user.avatar_url}
-              accentColor={partnerColor}
-              size={26}
-            />
-            <Text
-              style={[
-                TYPOGRAPHY.monoSmall,
-                { color: tab === 'profile' ? colors.accent : colors.textSecondary },
-              ]}
+          <View style={styles.headerRight}>
+            <Pressable
+              onPress={() => setSearchOpen(true)}
+              style={styles.iconBtn}
+              accessibilityLabel="Buscar"
             >
-              {user.display_name.toUpperCase()}
-            </Text>
-          </Pressable>
+              <Search size={18} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => setTab('profile')}
+              style={styles.profileTrigger}
+              accessibilityLabel="Abrir perfil"
+            >
+              <AvatarBadge
+                name={user.display_name}
+                avatarUrl={user.avatar_url}
+                accentColor={partnerColor}
+                size={26}
+              />
+              <Text
+                style={[
+                  TYPOGRAPHY.monoSmall,
+                  { color: tab === 'profile' ? colors.accent : colors.textSecondary },
+                ]}
+              >
+                {user.display_name.toUpperCase()}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
 
@@ -239,6 +263,7 @@ function AppShell() {
           ) : null}
           {tab === 'collections' ? <CollectionsScreen currentUser={user} /> : null}
           {tab === 'places' ? <PlacesScreen currentUser={user} /> : null}
+          {tab === 'checklist' ? <ChecklistScreen /> : null}
           {tab === 'milestones' ? <MilestonesScreen /> : null}
           {tab === 'capsules' ? <CapsulesScreen /> : null}
           {tab === 'retrospectives' ? <RetrospectivesScreen /> : null}
@@ -312,6 +337,12 @@ function AppShell() {
           </View>
         </View>
       ) : null}
+
+      <GlobalSearchModal
+        visible={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onNavigate={(target) => setTab(target)}
+      />
 
       <Modal
         visible={moreOpen}
@@ -437,6 +468,11 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingVertical: 8,
     borderBottomWidth: 2,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
   },
   profileTrigger: {
     flexDirection: 'row',

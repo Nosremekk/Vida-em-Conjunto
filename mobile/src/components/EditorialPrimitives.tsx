@@ -238,6 +238,23 @@ export function StatusBanner({ message }: { message: string | null }) {
   );
 }
 
+export function OfflineBanner({ visible }: { visible: boolean }) {
+  const { colors } = useTheme();
+  if (!visible) return null;
+  return (
+    <View
+      style={[
+        styles.errorBanner,
+        { borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+      ]}
+    >
+      <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
+        Modo offline — exibindo dados salvos
+      </Text>
+    </View>
+  );
+}
+
 export function AvatarBadge({
   name,
   avatarUrl,

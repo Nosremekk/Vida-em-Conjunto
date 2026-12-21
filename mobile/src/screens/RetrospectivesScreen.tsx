@@ -1,6 +1,15 @@
-import { BarChart3 } from 'lucide-react-native';
+import { BarChart3, Printer } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { RetrospectivePeriod, RetrospectiveResponse } from '../api/types';
@@ -30,6 +39,8 @@ export function RetrospectivesScreen() {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [report, setReport] = useState<RetrospectiveResponse | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadReport = useCallback(async () => {
@@ -55,9 +66,59 @@ export function RetrospectivesScreen() {
     }
   }, [period, loadReport]);
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadReport();
+    setRefreshing(false);
+  };
+
+  const handleExportYearBook = async () => {
+    const year = report ? Number(report.range.start.slice(0, 4)) : new Date().getFullYear();
+    setExporting(true);
+    setError(null);
+    try {
+      const html = await api.getYearBookHtml(year);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        await Share.share({
+          title: `Caderno do Ano ${year}`,
+          message: `Caderno do Ano ${year} pronto para impressão na versão Web.`,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao exportar Caderno do Ano.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Edições</Text>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
+      <View style={styles.rowBetween}>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Edições</Text>
+        {period === 'annual' ? (
+          <EditorialButton
+            label={exporting ? 'Gerando...' : 'Exportar Caderno do Ano'}
+            variant="secondary"
+            disabled={exporting}
+            icon={<Printer size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={() => void handleExportYearBook()}
+          />
+        ) : null}
+      </View>
 
       <View style={[styles.row, { gap: SPACING.xs, marginVertical: SPACING.lg }]}>
         {PERIODS.map((p) => (

@@ -27,18 +27,21 @@ class NtfyService:
         self._sender = sender or _default_http_post
 
     @property
+    def _effective_base_url(self) -> str:
+        return (self._settings.ntfy_url or self._settings.ntfy_base_url).strip()
+
+    @property
     def enabled(self) -> bool:
-        return bool(
-            self._settings.ntfy_enabled
-            and self._settings.ntfy_base_url.strip()
-            and self._settings.ntfy_topic.strip()
-        )
+        has_url = bool(self._effective_base_url)
+        has_topic = bool(self._settings.ntfy_topic.strip())
+        explicit_url = bool(self._settings.ntfy_url.strip())
+        return bool((self._settings.ntfy_enabled or explicit_url) and has_url and has_topic)
 
     async def notify(self, *, title: str, message: str, tags: str | None = None) -> bool:
         if not self.enabled:
             return False
 
-        base = self._settings.ntfy_base_url.strip().rstrip("/")
+        base = self._effective_base_url.rstrip("/")
         topic = self._settings.ntfy_topic.strip().lstrip("/")
         url = f"{base}/{topic}"
         headers: dict[str, str] = {

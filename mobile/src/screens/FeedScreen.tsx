@@ -7,17 +7,29 @@ import {
   Image as ImageIcon,
   Lock,
   MessageSquare,
+  PenTool,
+  Pencil,
   Send,
   Trash2,
   Unlock,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import {
   Capsule,
   Milestone,
+  OnThisDayPost,
   Post,
   PostComment,
   PostKind,
@@ -34,10 +46,13 @@ import {
   EmptyState,
   ErrorBanner,
   HairlineDivider,
+  OfflineBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
+import { encodeSketchToPngDataUri, SketchPad, SketchStroke } from '../components/SketchPad';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateTime } from '../utils/format';
 
 export function FeedScreen({
@@ -52,6 +67,7 @@ export function FeedScreen({
   const isDesktop = width > 768;
   const [posts, setPosts] = useState<Post[]>([]);
   const [widgetLatest, setWidgetLatest] = useState<WidgetLatestResponse | null>(null);
+  const [onThisDay, setOnThisDay] = useState<OnThisDayPost[]>([]);
   const [activeGamesCount, setActiveGamesCount] = useState(0);
   const [nextMilestone, setNextMilestone] = useState<Milestone | null>(null);
   const [highlightCapsule, setHighlightCapsule] = useState<Capsule | null>(null);
@@ -60,6 +76,13 @@ export function FeedScreen({
   const [body, setBody] = useState('');
   const [sendToWidget, setSendToWidget] = useState(false);
   const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [showSketch, setShowSketch] = useState(false);
+  const [sketchStrokes, setSketchStrokes] = useState<SketchStroke[]>([]);
+  const [sketchSize, setSketchSize] = useState({ width: 320, height: 220 });
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editPostDraft, setEditPostDraft] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,12 +98,23 @@ export function FeedScreen({
       ]);
       setPosts(feedRes.items);
       setWidgetLatest(widgetRes);
+      setOfflineMode(false);
+      setError(null);
+      await setCached(`feed_${filterKind}`, {
+        posts: feedRes.items.slice(0, 20),
+        widgetLatest: widgetRes,
+      });
 
-      const [gamesRes, milestonesRes, capsulesRes] = await Promise.allSettled([
+      const [gamesRes, milestonesRes, capsulesRes, onThisDayRes] = await Promise.allSettled([
         api.listGames({ status: 'active', limit: 20 }),
         api.listMilestones(),
         api.listCapsules(),
+        api.getOnThisDay(),
       ]);
+
+      if (onThisDayRes.status === 'fulfilled') {
+        setOnThisDay(onThisDayRes.value);
+      }
 
       if (gamesRes.status === 'fulfilled') {
         const active = gamesRes.value.items.filter((g) => g.game_type !== 'connect4');
@@ -107,9 +141,28 @@ export function FeedScreen({
         }
       }
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        const cached = await getCached<{
+          posts: Post[];
+          widgetLatest: WidgetLatestResponse | null;
+        }>(`feed_${filterKind}`);
+        if (cached) {
+          setPosts(cached.posts);
+          setWidgetLatest(cached.widgetLatest);
+          setOfflineMode(true);
+          setError(null);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar o diário.');
     }
   }, [filterKind]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     void loadData();
@@ -142,32 +195,56 @@ export function FeedScreen({
   };
 
   const handlePublish = async () => {
-    if (!body.trim()) {
-      setError('Escreva um texto ou recado antes de publicar.');
+    const hasSketch = showSketch && sketchStrokes.length > 0;
+    if (!body.trim() && !hasSketch) {
+      setError('Escreva um texto ou desenhe um rabisco antes de publicar.');
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
       let photoUploadId: string | null = null;
-      if (pickedUri) {
+      if (hasSketch) {
+        const pngDataUri = encodeSketchToPngDataUri(
+          sketchStrokes,
+          sketchSize.width,
+          sketchSize.height,
+        );
+        const up = await api.uploadImageBase64(pngDataUri, 'post');
+        photoUploadId = up.id;
+      } else if (pickedUri) {
         const up = await api.uploadImage(pickedUri, 'post');
         photoUploadId = up.id;
       }
       await api.createPost({
         kind,
-        body: body.trim(),
+        body: body.trim() || 'Rabisco',
         photo_upload_id: photoUploadId,
         send_to_widget: sendToWidget,
       });
       setBody('');
       setPickedUri(null);
+      setShowSketch(false);
+      setSketchStrokes([]);
       setSendToWidget(false);
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao publicar registro.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSavePostEdit = async (postId: string) => {
+    if (!editPostDraft.trim()) return;
+    setError(null);
+    try {
+      await api.updatePost(postId, { body: editPostDraft.trim() });
+      setEditingPostId(null);
+      setEditPostDraft('');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao editar registro.');
     }
   };
 
@@ -210,7 +287,17 @@ export function FeedScreen({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       {isDesktop ? (
         <Text
           style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginBottom: SPACING.lg }]}
@@ -219,7 +306,26 @@ export function FeedScreen({
         </Text>
       ) : null}
 
+      <OfflineBanner visible={offlineMode} />
       <ErrorBanner message={error} />
+
+      {onThisDay.length > 0 ? (
+        <EditorialCard style={{ marginBottom: SPACING.lg }}>
+          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent }]}>
+            NESTE DIA · HÁ {onThisDay[0].years_ago}{' '}
+            {onThisDay[0].years_ago === 1 ? 'ANO' : 'ANOS'}
+          </Text>
+          {onThisDay[0].photo_url ? (
+            <AuthImage
+              path={onThisDay[0].photo_url}
+              style={[styles.postPhoto, { borderColor: colors.border }]}
+            />
+          ) : null}
+          <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 6 }]}>
+            {onThisDay[0].body}
+          </Text>
+        </EditorialCard>
+      ) : null}
 
       {activeGamesCount > 0 || nextMilestone || highlightCapsule ? (
         <View
@@ -339,9 +445,35 @@ export function FeedScreen({
             label={pickedUri ? 'Foto anexada' : 'Foto'}
             variant="secondary"
             icon={<ImageIcon size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-            onPress={handlePickPhoto}
+            onPress={() => {
+              setShowSketch(false);
+              void handlePickPhoto();
+            }}
+          />
+          <EditorialButton
+            label="Rabisco"
+            variant={showSketch ? 'primary' : 'secondary'}
+            icon={
+              <PenTool
+                size={15}
+                color={showSketch ? colors.onAccent : colors.textPrimary}
+                strokeWidth={ICON_STROKE_WIDTH}
+              />
+            }
+            onPress={() => {
+              setShowSketch((v) => !v);
+              setPickedUri(null);
+            }}
           />
         </View>
+
+        {showSketch ? (
+          <SketchPad
+            strokes={sketchStrokes}
+            onChangeStrokes={setSketchStrokes}
+            onSizeChange={(w, h) => setSketchSize({ width: w, height: h })}
+          />
+        ) : null}
 
         <EditorialInput
           value={body}
@@ -444,17 +576,40 @@ export function FeedScreen({
                 />
               ) : null}
 
-              <View
-                style={
-                  post.kind === 'note'
-                    ? [styles.noteBar, { borderLeftColor: partnerColor }]
-                    : { marginTop: SPACING.md }
-                }
-              >
-                <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary }]}>
-                  {post.body}
-                </Text>
-              </View>
+              {editingPostId === post.id ? (
+                <View style={{ marginTop: SPACING.md }}>
+                  <EditorialInput
+                    value={editPostDraft}
+                    onChangeText={setEditPostDraft}
+                    multiline
+                    placeholder=""
+                    style={{ minHeight: 72, textAlignVertical: 'top' }}
+                  />
+                  <View style={[styles.row, { gap: SPACING.sm }]}>
+                    <EditorialButton
+                      label="Salvar"
+                      onPress={() => void handleSavePostEdit(post.id)}
+                    />
+                    <EditorialButton
+                      label="Cancelar"
+                      variant="secondary"
+                      onPress={() => setEditingPostId(null)}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <View
+                  style={
+                    post.kind === 'note'
+                      ? [styles.noteBar, { borderLeftColor: partnerColor }]
+                      : { marginTop: SPACING.md }
+                  }
+                >
+                  <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary }]}>
+                    {post.body}
+                  </Text>
+                </View>
+              )}
 
               <HairlineDivider style={{ marginVertical: SPACING.md }} />
 
@@ -474,9 +629,23 @@ export function FeedScreen({
                 </Pressable>
 
                 {post.author_id === currentUser.id ? (
-                  <Pressable onPress={() => void handleDeletePost(post.id)}>
-                    <Trash2 size={16} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
-                  </Pressable>
+                  <View style={[styles.row, { gap: SPACING.md }]}>
+                    <Pressable
+                      onPress={() => {
+                        setEditingPostId(post.id);
+                        setEditPostDraft(post.body);
+                      }}
+                    >
+                      <Pencil
+                        size={16}
+                        color={colors.textSecondary}
+                        strokeWidth={ICON_STROKE_WIDTH}
+                      />
+                    </Pressable>
+                    <Pressable onPress={() => void handleDeletePost(post.id)}>
+                      <Trash2 size={16} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+                    </Pressable>
+                  </View>
                 ) : null}
               </View>
 

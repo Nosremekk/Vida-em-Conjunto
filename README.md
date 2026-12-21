@@ -128,13 +128,18 @@ O `compose.yaml` inclui um serviço opcional `ntfy` sob o perfil `ntfy` (`mem_li
 docker compose --profile ntfy up -d
 ```
 
-Para ativar na API, defina no `.env`:
+Para ativar na API, defina no `.env` (na VPS via Tailscale, aponte para o container local ou `http://127.0.0.1:2586`):
 
 ```env
-NTFY_ENABLED=true
-NTFY_BASE_URL=http://ntfy:80
+NTFY_URL=http://127.0.0.1:2586
 NTFY_TOPIC=diario-casal
 NTFY_TOKEN=
+```
+
+Teste manual via `curl`:
+
+```bash
+curl -H "Title: Teste Diario" -d "Ping do ntfy funcionando." http://127.0.0.1:2586/diario-casal
 ```
 
 ---

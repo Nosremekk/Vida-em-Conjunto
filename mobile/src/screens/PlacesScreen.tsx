@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
-import { Image as ImageIcon, MapPin, Plus } from 'lucide-react-native';
+import { Image as ImageIcon, MapPin, Pencil, Plus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Place, PlaceCategory, PlaceStatus, UserPublic } from '../api/types';
@@ -13,11 +13,13 @@ import {
   EmptyState,
   ErrorBanner,
   HairlineDivider,
+  OfflineBanner,
   StatusBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatRating } from '../utils/format';
 
 const CATEGORY_LABELS: Record<PlaceCategory, string> = {
@@ -43,23 +45,47 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [submitting, setSubmitting] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingPlaceId, setEditingPlaceId] = useState<string | null>(null);
   const [myRating, setMyRating] = useState('');
   const [myNotes, setMyNotes] = useState('');
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const loadPlaces = useCallback(async () => {
+    const cacheKey = `places_${filterStatus}`;
     try {
       const list = await api.listPlaces({
         status: filterStatus === 'all' ? undefined : filterStatus,
         q: searchQuery.trim() || undefined,
       });
       setPlaces(list);
+      setOfflineMode(false);
+      setError(null);
+      if (!searchQuery.trim()) {
+        await setCached(cacheKey, list.slice(0, 25));
+      }
     } catch (err) {
+      if (isNetworkFailure(err)) {
+        const cached = await getCached<Place[]>(cacheKey);
+        if (cached) {
+          setPlaces(cached);
+          setOfflineMode(true);
+          setError(null);
+          return;
+        }
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar lugares.');
     }
   }, [filterStatus, searchQuery]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadPlaces();
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     void loadPlaces();
@@ -89,19 +115,32 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
         const up = await api.uploadImage(pickedUri, 'post', 'lugar.jpg');
         photoUploadId = up.id;
       }
-      await api.createPlace({
-        name: name.trim(),
-        category,
-        location_text: locationText.trim() || null,
-        status,
-        visit_date: status === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
-        photo_upload_id: photoUploadId,
-      });
+      if (editingPlaceId) {
+        await api.updatePlace(editingPlaceId, {
+          name: name.trim(),
+          category,
+          location_text: locationText.trim() || null,
+          status,
+          visit_date: status === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+          ...(photoUploadId ? { photo_upload_id: photoUploadId } : {}),
+        });
+        setStatusMsg('Lugar atualizado.');
+      } else {
+        await api.createPlace({
+          name: name.trim(),
+          category,
+          location_text: locationText.trim() || null,
+          status,
+          visit_date: status === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+          photo_upload_id: photoUploadId,
+        });
+        setStatusMsg('Lugar adicionado ao caderno.');
+      }
       setName('');
       setLocationText('');
       setPickedUri(null);
+      setEditingPlaceId(null);
       setShowForm(false);
-      setStatusMsg('Lugar adicionado ao caderno.');
       await loadPlaces();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar lugar.');
@@ -152,8 +191,28 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
     }
   };
 
+  const startEditPlace = (place: Place) => {
+    setEditingPlaceId(place.id);
+    setName(place.name);
+    setCategory(place.category);
+    setLocationText(place.location_text ?? '');
+    setStatus(place.status);
+    setPickedUri(null);
+    setShowForm(true);
+  };
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
       <View style={styles.rowBetween}>
         <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Lugares</Text>
         <EditorialButton
@@ -164,11 +223,20 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
               <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
             )
           }
-          onPress={() => setShowForm((v) => !v)}
+          onPress={() => {
+            if (showForm) {
+              setEditingPlaceId(null);
+              setName('');
+              setLocationText('');
+              setPickedUri(null);
+            }
+            setShowForm((v) => !v);
+          }}
         />
       </View>
 
       <View style={{ marginTop: SPACING.md }}>
+        <OfflineBanner visible={offlineMode} />
         <ErrorBanner message={error} />
         <StatusBanner message={statusMsg} />
       </View>
@@ -290,11 +358,16 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
                 </Pressable>
                 <TagBadge label={CATEGORY_LABELS[p.category]} />
               </View>
-              {p.visit_date ? (
-                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-                  {p.visit_date}
-                </Text>
-              ) : null}
+              <View style={[styles.row, { gap: SPACING.sm }]}>
+                {p.visit_date ? (
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                    {p.visit_date}
+                  </Text>
+                ) : null}
+                <Pressable onPress={() => startEditPlace(p)} accessibilityLabel="Editar lugar">
+                  <Pencil size={15} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                </Pressable>
+              </View>
             </View>
 
             {p.photo_url ? (

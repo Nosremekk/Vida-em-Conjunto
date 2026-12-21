@@ -23,6 +23,7 @@
     "plugins": [
       "expo-font",
       "expo-secure-store",
+      "expo-image-picker",
       [
         "react-native-android-widget",
         {

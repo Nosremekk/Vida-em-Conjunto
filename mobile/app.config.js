@@ -1,11 +1,9 @@
-const baseConfig = require('./app.json');
-
-module.exports = () => {
+module.exports = ({ config }) => {
   const baseUrl = process.env.EXPO_PUBLIC_BASE_URL || '';
   return {
-    ...baseConfig.expo,
+    ...config,
     experiments: {
-      ...(baseConfig.expo.experiments || {}),
+      ...(config.experiments || {}),
       ...(baseUrl ? { baseUrl } : {}),
     },
   };

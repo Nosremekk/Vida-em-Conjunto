@@ -175,6 +175,7 @@ class QuizEngine(GameEngine):
         state: dict[str, Any],
         history: list[Any],
         players: dict[str, Any],
+        viewer_user_id: str | None = None,
     ) -> dict[str, Any]:
         # Nunca expõe correct_answer enquanto a pergunta estiver pendente!
         pending = state.get("pending_question")

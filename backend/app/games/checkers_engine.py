@@ -188,6 +188,7 @@ class CheckersEngine(GameEngine):
         state: dict[str, Any],
         history: list[Any],
         players: dict[str, Any],
+        viewer_user_id: str | None = None,
     ) -> dict[str, Any]:
         return {
             "board": state["board"],

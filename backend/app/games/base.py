@@ -60,6 +60,7 @@ class GameEngine(ABC):
         state: dict[str, Any],
         history: list[Any],
         players: dict[str, Any],
+        viewer_user_id: str | None = None,
     ) -> dict[str, Any]:
         """Retorna a projeção pública do estado do jogo para a API/UI."""
 

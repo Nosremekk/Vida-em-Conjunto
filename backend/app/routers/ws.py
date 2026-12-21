@@ -106,6 +106,11 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                             move_payload=move_data,
                             current_user=user,
                         )
+                        ws_state = (
+                            games_service.get_game_detail(conn, game.id, viewer_user_id=None).state
+                            if game.game_type == "battleship"
+                            else game.state
+                        )
                 except AppError as exc:
                     await ws_manager.send_personal(
                         websocket,
@@ -121,7 +126,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         "game_type": game.game_type,
                         "move_number": move.move_number,
                         "move": move.move,
-                        "state": game.state,
+                        "state": ws_state,
                         "status": game.status,
                         "turn_user_id": game.turn_user_id,
                     },

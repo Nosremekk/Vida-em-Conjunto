@@ -31,12 +31,20 @@ def _to_move_response(row: dict[str, Any]) -> GameMoveResponse:
     )
 
 
-def _to_game_response(row: dict[str, Any]) -> GameResponse:
+def _to_game_response(
+    row: dict[str, Any],
+    viewer_user_id: str | None = None,
+) -> GameResponse:
     engine = get_engine(row["game_type"])
     players = json.loads(row["players_json"] or "{}")
     raw_state = json.loads(row["state_json"] or "{}")
     history = json.loads(row["history_json"] or "[]")
-    public_state = engine.get_public_state(state=raw_state, history=history, players=players)
+    public_state = engine.get_public_state(
+        state=raw_state,
+        history=history,
+        players=players,
+        viewer_user_id=viewer_user_id,
+    )
 
     return GameResponse(
         id=row["id"],
@@ -73,6 +81,7 @@ def list_games(
     status_filter: str | None,
     limit: int,
     offset: int,
+    viewer_user_id: str | None = None,
 ) -> PaginatedGamesResponse:
     rows, total = games_repo.list_games(
         conn,
@@ -83,7 +92,7 @@ def list_games(
     )
     visible_rows = [r for r in rows if r["game_type"] in GAME_ENGINES]
     return PaginatedGamesResponse(
-        items=[_to_game_response(r) for r in visible_rows],
+        items=[_to_game_response(r, viewer_user_id=viewer_user_id) for r in visible_rows],
         total=len(visible_rows) if len(visible_rows) != len(rows) else total,
         limit=limit,
         offset=offset,
@@ -120,15 +129,19 @@ def create_game(
         history=initial.history,
         turn_user_id=initial.turn_user_id,
     )
-    return _to_game_response(row)
+    return _to_game_response(row, viewer_user_id=current_user["id"])
 
 
-def get_game_detail(conn: sqlite3.Connection, game_id: str) -> GameDetailResponse:
+def get_game_detail(
+    conn: sqlite3.Connection,
+    game_id: str,
+    viewer_user_id: str | None = None,
+) -> GameDetailResponse:
     row = games_repo.get_by_id(conn, game_id)
     if row is None:
         raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
     moves = games_repo.list_moves(conn, game_id)
-    base = _to_game_response(row)
+    base = _to_game_response(row, viewer_user_id=viewer_user_id)
     return GameDetailResponse(
         **base.model_dump(),
         moves=[_to_move_response(m) for m in moves],
@@ -185,7 +198,10 @@ def apply_move(
         termination_reason=result.termination_reason,
         now_iso=utc_now_iso(),
     )
-    return _to_game_response(updated_game), _to_move_response(move_row)
+    return (
+        _to_game_response(updated_game, viewer_user_id=current_user["id"]),
+        _to_move_response(move_row),
+    )
 
 
 def resign_game(
@@ -222,4 +238,4 @@ def resign_game(
         winner_user_id=winner_id,
         termination_reason="resignation",
     )
-    return _to_game_response(updated)
+    return _to_game_response(updated, viewer_user_id=current_user["id"])

@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from app.errors import AppError
 from app.games.base import GameEngine
+from app.games.battleship_engine import BattleshipEngine
 from app.games.checkers_engine import CheckersEngine
 from app.games.chess_engine import ChessEngine
 from app.games.quiz_engine import QuizEngine
 from app.games.sudoku_engine import SudokuEngine
+from app.games.termo_engine import TermoEngine
 from app.games.tictactoe_engine import TicTacToeEngine
 
 GAME_ENGINES: dict[str, GameEngine] = {}
@@ -37,3 +39,5 @@ register_engine(TicTacToeEngine())
 register_engine(CheckersEngine())
 register_engine(QuizEngine())
 register_engine(SudokuEngine())
+register_engine(TermoEngine())
+register_engine(BattleshipEngine())

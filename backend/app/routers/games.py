@@ -27,7 +27,7 @@ def list_game_types(_current_user: CurrentUserDep) -> list[GameTypeInfo]:
 
 @router.get("/games", response_model=PaginatedGamesResponse)
 def list_games(
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     conn: DbDep,
     game_type: str | None = None,
     status_filter: Annotated[GameStatusFilter | None, Query(alias="status")] = None,
@@ -40,6 +40,7 @@ def list_games(
         status_filter=status_filter,
         limit=limit,
         offset=offset,
+        viewer_user_id=current_user["id"],
     )
 
 
@@ -59,10 +60,10 @@ def create_game(
 @router.get("/games/{game_id}", response_model=GameDetailResponse)
 def get_game(
     game_id: str,
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     conn: DbDep,
 ) -> GameDetailResponse:
-    return games_service.get_game_detail(conn, game_id)
+    return games_service.get_game_detail(conn, game_id, viewer_user_id=current_user["id"])
 
 
 @router.get("/games/{game_id}/moves", response_model=list[GameMoveResponse])
@@ -89,6 +90,11 @@ async def submit_move(
         move_payload=payload.move,
         current_user=current_user,
     )
+    ws_state = (
+        games_service.get_game_detail(conn, game.id, viewer_user_id=None).state
+        if game.game_type == "battleship"
+        else game.state
+    )
     await ws_manager.broadcast(
         event="game.moved",
         payload={
@@ -96,7 +102,7 @@ async def submit_move(
             "game_type": game.game_type,
             "move_number": move.move_number,
             "move": move.move,
-            "state": game.state,
+            "state": ws_state,
             "status": game.status,
             "turn_user_id": game.turn_user_id,
         },

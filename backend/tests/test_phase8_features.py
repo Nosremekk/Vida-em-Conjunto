@@ -154,16 +154,26 @@ def test_places_crud_filters_and_partner_403(
     assert filtered.json()[0]["id"] == place_id
 
 
-def test_all_five_game_types_registered_and_quiz_renamed(
+def test_all_registered_game_types_and_quiz_renamed(
     client: TestClient,
     headers_a: dict[str, str],
 ) -> None:
     types_list = client.get("/api/v1/games/types", headers=headers_a).json()
     by_type = {t["game_type"]: t["display_name"] for t in types_list}
-    assert {"chess", "tictactoe", "checkers", "quiz", "sudoku"}.issubset(by_type.keys())
+    assert {
+        "chess",
+        "tictactoe",
+        "checkers",
+        "quiz",
+        "sudoku",
+        "termo",
+        "battleship",
+    }.issubset(by_type.keys())
     assert "connect4" not in by_type
     assert by_type["quiz"] == "Quiz"
     assert by_type["sudoku"] == "Sudoku"
+    assert by_type["termo"] == "Termo"
+    assert by_type["battleship"] == "Batalha Naval"
 
 
 def test_sudoku_cooperative_validation_and_completion(

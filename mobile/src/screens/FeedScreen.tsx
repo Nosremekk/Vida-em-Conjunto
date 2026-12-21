@@ -1,10 +1,29 @@
 import * as ImagePicker from 'expo-image-picker';
-import { Feather, Image as ImageIcon, MessageSquare, Send, Trash2 } from 'lucide-react-native';
+import {
+  Calendar,
+  ChevronRight,
+  Feather,
+  Gamepad2,
+  Image as ImageIcon,
+  Lock,
+  MessageSquare,
+  Send,
+  Trash2,
+  Unlock,
+} from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
-import { Post, PostComment, PostKind, UserPublic, WidgetLatestResponse } from '../api/types';
+import {
+  Capsule,
+  Milestone,
+  Post,
+  PostComment,
+  PostKind,
+  UserPublic,
+  WidgetLatestResponse,
+} from '../api/types';
 import { realtime } from '../api/ws';
 import { AuthImage } from '../components/AuthImage';
 import {
@@ -21,12 +40,21 @@ import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { formatDateTime } from '../utils/format';
 
-export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
+export function FeedScreen({
+  currentUser,
+  onNavigate,
+}: {
+  currentUser: UserPublic;
+  onNavigate?: (target: 'games' | 'milestones' | 'capsules') => void;
+}) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
   const [posts, setPosts] = useState<Post[]>([]);
   const [widgetLatest, setWidgetLatest] = useState<WidgetLatestResponse | null>(null);
+  const [activeGamesCount, setActiveGamesCount] = useState(0);
+  const [nextMilestone, setNextMilestone] = useState<Milestone | null>(null);
+  const [highlightCapsule, setHighlightCapsule] = useState<Capsule | null>(null);
   const [filterKind, setFilterKind] = useState<PostKind | 'all'>('all');
   const [kind, setKind] = useState<PostKind>('note');
   const [body, setBody] = useState('');
@@ -47,6 +75,37 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
       ]);
       setPosts(feedRes.items);
       setWidgetLatest(widgetRes);
+
+      const [gamesRes, milestonesRes, capsulesRes] = await Promise.allSettled([
+        api.listGames({ status: 'active', limit: 20 }),
+        api.listMilestones(),
+        api.listCapsules(),
+      ]);
+
+      if (gamesRes.status === 'fulfilled') {
+        const active = gamesRes.value.items.filter((g) => g.game_type !== 'connect4');
+        setActiveGamesCount(active.length);
+      }
+
+      if (milestonesRes.status === 'fulfilled') {
+        const upcoming = milestonesRes.value
+          .filter((m) => (m.kind === 'upcoming' || m.kind === 'recurring_annual') && m.days_count >= 0)
+          .sort((a, b) => a.days_count - b.days_count);
+        setNextMilestone(upcoming[0] ?? null);
+      }
+
+      if (capsulesRes.status === 'fulfilled') {
+        const capsules = capsulesRes.value;
+        const unopenedUnlocked = capsules.find((c) => c.is_unlocked && !c.opened_at);
+        if (unopenedUnlocked) {
+          setHighlightCapsule(unopenedUnlocked);
+        } else {
+          const nextLocked = capsules
+            .filter((c) => !c.is_unlocked && c.seconds_remaining > 0)
+            .sort((a, b) => a.seconds_remaining - b.seconds_remaining)[0];
+          setHighlightCapsule(nextLocked ?? null);
+        }
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao carregar o diário.');
     }
@@ -58,7 +117,14 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
 
   useEffect(() => {
     return realtime.subscribe((ev) => {
-      if (ev.event === 'post.created' || ev.event === 'widget.updated') {
+      if (
+        ev.event === 'post.created' ||
+        ev.event === 'widget.updated' ||
+        ev.event === 'game.moved' ||
+        ev.event === 'game.finished' ||
+        ev.event === 'capsule.created' ||
+        ev.event === 'capsule.unlocked'
+      ) {
         void loadData();
       }
     });
@@ -154,6 +220,79 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
       ) : null}
 
       <ErrorBanner message={error} />
+
+      {activeGamesCount > 0 || nextMilestone || highlightCapsule ? (
+        <View
+          style={[
+            styles.stripBox,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          {activeGamesCount > 0 ? (
+            <Pressable
+              onPress={() => onNavigate?.('games')}
+              style={styles.stripRow}
+            >
+              <View style={[styles.row, { gap: SPACING.sm, flex: 1 }]}>
+                <Gamepad2 size={15} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
+                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {activeGamesCount === 1
+                    ? '1 partida em andamento'
+                    : `${activeGamesCount} partidas em andamento`}
+                </Text>
+              </View>
+              <ChevronRight size={15} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+            </Pressable>
+          ) : null}
+
+          {nextMilestone ? (
+            <Pressable
+              onPress={() => onNavigate?.('milestones')}
+              style={[
+                styles.stripRow,
+                activeGamesCount > 0 ? { borderTopWidth: 1, borderTopColor: colors.border } : null,
+              ]}
+            >
+              <View style={[styles.row, { gap: SPACING.sm, flex: 1 }]}>
+                <Calendar size={15} color={colors.partnerA} strokeWidth={ICON_STROKE_WIDTH} />
+                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {nextMilestone.counter_label}: {nextMilestone.title}
+                </Text>
+              </View>
+              <ChevronRight size={15} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+            </Pressable>
+          ) : null}
+
+          {highlightCapsule ? (
+            <Pressable
+              onPress={() => onNavigate?.('capsules')}
+              style={[
+                styles.stripRow,
+                activeGamesCount > 0 || nextMilestone
+                  ? { borderTopWidth: 1, borderTopColor: colors.border }
+                  : null,
+              ]}
+            >
+              <View style={[styles.row, { gap: SPACING.sm, flex: 1 }]}>
+                {highlightCapsule.is_unlocked ? (
+                  <Unlock size={15} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
+                ) : (
+                  <Lock size={15} color={colors.partnerB} strokeWidth={ICON_STROKE_WIDTH} />
+                )}
+                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {highlightCapsule.is_unlocked
+                    ? `Cápsula liberada: ${highlightCapsule.title}`
+                    : `Cápsula "${highlightCapsule.title}" em ${Math.max(
+                        1,
+                        Math.ceil(highlightCapsule.seconds_remaining / 86400),
+                      )}d`}
+                </Text>
+              </View>
+              <ChevronRight size={15} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {widgetLatest?.post ? (
         <EditorialCard style={{ marginBottom: SPACING.lg }}>
@@ -459,5 +598,19 @@ const styles = StyleSheet.create({
     borderRadius: RADII.control,
     paddingHorizontal: SPACING.md,
     paddingVertical: 8,
+  },
+  stripBox: {
+    borderWidth: 1,
+    borderRadius: RADII.card,
+    marginBottom: SPACING.lg,
+    overflow: 'hidden',
+  },
+  stripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    gap: SPACING.sm,
   },
 });

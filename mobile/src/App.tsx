@@ -234,7 +234,9 @@ function AppShell() {
 
       <View style={styles.bodyWrapper}>
         <View style={styles.content}>
-          {tab === 'feed' ? <FeedScreen currentUser={user} /> : null}
+          {tab === 'feed' ? (
+            <FeedScreen currentUser={user} onNavigate={(target) => setTab(target)} />
+          ) : null}
           {tab === 'collections' ? <CollectionsScreen currentUser={user} /> : null}
           {tab === 'places' ? <PlacesScreen currentUser={user} /> : null}
           {tab === 'milestones' ? <MilestonesScreen /> : null}

@@ -109,6 +109,15 @@ Regra prática:
 - **Use `eas update` (OTA):** mudanças em telas, textos, tokens visuais, componentes JS/TS ou consumo de API.
 - **Gere novo `eas build` (APK):** inclusão/atualização de bibliotecas nativas, alterações em `app.json` (permissões/plugins), mudanças no widget nativo `CoupleNoteWidget` ou troca de `version` (`runtimeVersion`).
 
+6. **Script unificado de release (`scripts/deploy-release.sh`):**
+
+Roda `pytest`, `ruff`, `tsc`, exporta o Expo Web, envia para a VPS, atualiza a API e dispara o OTA (se `EXPO_TOKEN` estiver definido):
+
+```bash
+EXPO_TOKEN="SEU_TOKEN" ./scripts/deploy-release.sh --message "feat: melhorias"
+# Flags opcionais: --skip-api | --skip-ota
+```
+
 ---
 
 ## Notificações Discretas via `ntfy` (Opcional / Self-Hosted)

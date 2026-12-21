@@ -1,7 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Check } from 'lucide-react-native';
+import * as Updates from 'expo-updates';
+import { Camera, Check, RefreshCw } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { UserPublic } from '../api/types';
@@ -28,6 +29,7 @@ export function ProfileScreen({
   const [displayName, setDisplayName] = useState(currentUser.display_name);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -74,6 +76,27 @@ export function ProfileScreen({
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar perfil.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    if (Platform.OS === 'web') return;
+    setCheckingUpdate(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        setSuccess('O aplicativo já está na versão mais recente.');
+        return;
+      }
+      setSuccess('Atualização encontrada. Baixando e reiniciando...');
+      await Updates.fetchUpdateAsync();
+      await Updates.reloadAsync();
+    } catch {
+      setError('Não foi possível verificar atualizações agora.');
+    } finally {
+      setCheckingUpdate(false);
     }
   };
 
@@ -132,6 +155,32 @@ export function ProfileScreen({
           onPress={() => void handleSaveName()}
         />
       </EditorialCard>
+
+      {Platform.OS !== 'web' ? (
+        <EditorialCard style={{ marginTop: SPACING.lg }}>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+            VERSÃO E ATUALIZAÇÕES
+          </Text>
+          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, marginTop: 6 }]}>
+            RUNTIME: {Updates.runtimeVersion ?? '0.1.0'} · CANAL: {Updates.channel ?? 'local'}
+          </Text>
+          <View style={{ marginTop: SPACING.md }}>
+            <EditorialButton
+              label={checkingUpdate ? 'Verificando...' : 'Verificar atualização'}
+              variant="secondary"
+              disabled={checkingUpdate}
+              icon={
+                <RefreshCw
+                  size={16}
+                  color={colors.textPrimary}
+                  strokeWidth={ICON_STROKE_WIDTH}
+                />
+              }
+              onPress={() => void handleCheckUpdate()}
+            />
+          </View>
+        </EditorialCard>
+      ) : null}
     </ScrollView>
   );
 }

@@ -96,6 +96,19 @@ EXPO_PUBLIC_API_URL=https://SEU-HOST-TAILSCALE/diario npx expo prebuild --platfo
 cd android && ./gradlew assembleRelease
 ```
 
+5. **Atualizações OTA via EAS Update (`expo-updates`):**
+
+Após gerar e instalar um APK com `expo-updates` configurado, atualizações de telas, textos, cores e lógica TypeScript/JS podem ser enviadas diretamente para o celular sem gerar um novo APK:
+
+```bash
+cd mobile
+EXPO_PUBLIC_API_URL=https://SEU-HOST-TAILSCALE/diario npx eas-cli update --branch preview --message "Descrição da atualização"
+```
+
+Regra prática:
+- **Use `eas update` (OTA):** mudanças em telas, textos, tokens visuais, componentes JS/TS ou consumo de API.
+- **Gere novo `eas build` (APK):** inclusão/atualização de bibliotecas nativas, alterações em `app.json` (permissões/plugins), mudanças no widget nativo `CoupleNoteWidget` ou troca de `version` (`runtimeVersion`).
+
 ---
 
 ## Notificações Discretas via `ntfy` (Opcional / Self-Hosted)

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -46,6 +47,22 @@ import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateBr, parseBrDateToIso } from '../utils/format';
 
 type NavTarget = 'feed' | 'milestones' | 'places' | 'capsules';
+
+interface PickedPhoto {
+  uri: string;
+  fileName?: string | null;
+  mimeType?: string | null;
+  base64?: string | null;
+}
+
+function extractExifDateBr(exif: Record<string, unknown> | null | undefined): string | null {
+  if (!exif) return null;
+  const raw = exif.DateTimeOriginal ?? exif.DateTimeDigitized ?? exif.DateTime;
+  if (typeof raw !== 'string' || raw.length < 10) return null;
+  const iso = raw.slice(0, 10).replace(/:/g, '-');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  return formatDateBr(iso);
+}
 
 const MONTH_NAMES_PT = [
   'JANEIRO',
@@ -95,12 +112,14 @@ export function PhotosScreen({
   const [searchQuery, setSearchQuery] = useState('');
 
   const [showForm, setShowForm] = useState(false);
-  const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [pickedPhoto, setPickedPhoto] = useState<PickedPhoto | null>(null);
   const [caption, setCaption] = useState('');
   const [takenDateBr, setTakenDateBr] = useState(todayBr());
+  const [dateEditedByUser, setDateEditedByUser] = useState(false);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [shareToFeed, setShareToFeed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [editCaption, setEditCaption] = useState('');
@@ -202,29 +221,81 @@ export function PhotosScreen({
   }, [viewerIndex, photos.length]);
 
   const handlePickPhoto = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) {
-      setPickedUri(res.assets[0].uri);
+    setFormError(null);
+    setError(null);
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setFormError('Permissão para acessar a galeria negada.');
+          return;
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        exif: true,
+        base64: Platform.OS !== 'web',
+      });
+      if (res.canceled || !res.assets || !res.assets[0]) {
+        return;
+      }
+      const asset = res.assets[0];
+      if (!asset.uri) {
+        setFormError('Não foi possível ler o arquivo selecionado.');
+        return;
+      }
+      setPickedPhoto({
+        uri: asset.uri,
+        fileName: asset.fileName ?? null,
+        mimeType: asset.mimeType ?? null,
+        base64: asset.base64 ?? null,
+      });
+      const exifBr = extractExifDateBr(asset.exif);
+      if (exifBr && !dateEditedByUser) {
+        setTakenDateBr(exifBr);
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Erro desconhecido';
+      setFormError(`Não foi possível selecionar a imagem (${detail}).`);
     }
   };
 
   const handleCreatePhoto = async () => {
-    if (!pickedUri) {
-      setError('Escolha uma foto primeiro.');
+    if (!pickedPhoto) {
+      setFormError('Escolha uma foto primeiro.');
       return;
     }
     setSubmitting(true);
+    setFormError(null);
     setError(null);
     setStatusMsg(null);
     try {
-      const uploaded = await api.uploadImage(pickedUri, 'post', 'foto.jpg');
-      const finalDate =
-        takenDateBr.trim()
-          ? parseBrDateToIso(takenDateBr)
-          : uploaded.exif_date ?? undefined;
+      const uploaded = await api.uploadImage(
+        pickedPhoto.uri,
+        'post',
+        pickedPhoto.fileName ?? 'photo.jpg',
+        pickedPhoto.mimeType ?? 'image/jpeg',
+        { base64: pickedPhoto.base64 },
+      );
+      if (!uploaded?.id) {
+        throw new Error('O servidor não retornou o identificador da imagem.');
+      }
+
+      let finalDate: string | undefined;
+      if (!dateEditedByUser && uploaded.exif_date) {
+        finalDate = uploaded.exif_date;
+      } else if (takenDateBr.trim()) {
+        const parsed = parseBrDateToIso(takenDateBr);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(parsed)) {
+          setFormError('Data inválida. Use o formato DD/MM/AAAA.');
+          return;
+        }
+        finalDate = parsed;
+      } else {
+        finalDate = uploaded.exif_date ?? undefined;
+      }
+
       await api.createPhoto({
         upload_id: uploaded.id,
         caption: caption.trim() || null,
@@ -233,16 +304,23 @@ export function PhotosScreen({
         place_id: selectedPlaceId,
         share_to_feed: shareToFeed,
       });
-      setPickedUri(null);
+      setPickedPhoto(null);
       setCaption('');
       setTakenDateBr(todayBr());
+      setDateEditedByUser(false);
       setSelectedPlaceId(null);
       setShareToFeed(false);
       setShowForm(false);
       setStatusMsg('Foto adicionada ao álbum.');
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao enviar foto.');
+      if (err instanceof ApiError) {
+        setFormError(err.message);
+      } else if (err instanceof Error && err.message) {
+        setFormError(`Erro ao enviar foto: ${err.message}`);
+      } else {
+        setFormError('Erro ao enviar foto. Verifique a conexão e tente novamente.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -386,12 +464,37 @@ export function PhotosScreen({
         <EditorialCard style={{ marginBottom: SPACING.lg }}>
           <View style={[styles.row, { gap: SPACING.sm, marginBottom: SPACING.md }]}>
             <EditorialButton
-              label={pickedUri ? 'Foto selecionada' : 'Escolher imagem'}
+              label={pickedPhoto ? 'Trocar imagem' : 'Escolher imagem'}
               variant="secondary"
               icon={<ImageIcon size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
               onPress={() => void handlePickPhoto()}
             />
+            {pickedPhoto ? (
+              <EditorialButton
+                label="Remover"
+                variant="ghost"
+                onPress={() => {
+                  setPickedPhoto(null);
+                  setFormError(null);
+                }}
+              />
+            ) : null}
           </View>
+
+          {pickedPhoto ? (
+            <View
+              style={[
+                styles.previewWrap,
+                { borderColor: colors.border, backgroundColor: colors.surface },
+              ]}
+            >
+              <Image
+                source={{ uri: pickedPhoto.uri }}
+                style={styles.previewImage}
+                resizeMode="contain"
+              />
+            </View>
+          ) : null}
 
           <EditorialInput
             label="Descrição (opcional)"
@@ -402,7 +505,10 @@ export function PhotosScreen({
           <EditorialInput
             label="Data (DD/MM/AAAA)"
             value={takenDateBr}
-            onChangeText={setTakenDateBr}
+            onChangeText={(val) => {
+              setTakenDateBr(val);
+              setDateEditedByUser(true);
+            }}
             mono
             placeholder=""
           />
@@ -466,11 +572,22 @@ export function PhotosScreen({
             </Text>
           </Pressable>
 
-          <EditorialButton
-            label={submitting ? 'Enviando...' : 'Salvar foto'}
-            disabled={submitting}
-            onPress={() => void handleCreatePhoto()}
-          />
+          <ErrorBanner message={formError} />
+
+          <View style={[styles.row, { gap: SPACING.sm }]}>
+            <EditorialButton
+              label={submitting ? 'Enviando...' : 'Salvar foto'}
+              disabled={submitting}
+              onPress={() => void handleCreatePhoto()}
+            />
+            {formError && pickedPhoto && !submitting ? (
+              <EditorialButton
+                label="Tentar novamente"
+                variant="secondary"
+                onPress={() => void handleCreatePhoto()}
+              />
+            ) : null}
+          </View>
         </EditorialCard>
       ) : null}
 
@@ -878,6 +995,18 @@ const styles = StyleSheet.create({
     height: 14,
     borderWidth: 1,
     borderRadius: 2,
+  },
+  previewWrap: {
+    width: '100%',
+    height: 200,
+    borderWidth: 1,
+    borderRadius: RADII.image,
+    overflow: 'hidden',
+    marginBottom: SPACING.md,
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
   },
   monthHeader: {
     flexDirection: 'row',

@@ -137,12 +137,34 @@ class ApiClient {
     options: RequestInit = {},
     allowRefresh = true,
   ): Promise<T> {
-    const headers = new Headers(options.headers);
-    if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
-      headers.set('Content-Type', 'application/json');
+    const isFormData =
+      typeof FormData !== 'undefined' && options.body instanceof FormData;
+    const headers: Record<string, string> = {};
+
+    if (options.headers) {
+      if (options.headers instanceof Headers) {
+        options.headers.forEach((value: string, key: string) => {
+          headers[key] = value;
+        });
+      } else if (Array.isArray(options.headers)) {
+        for (const [key, value] of options.headers) {
+          headers[key] = value;
+        }
+      } else {
+        Object.assign(headers, options.headers);
+      }
     }
+
+    if (isFormData) {
+      // Nunca fixar Content-Type manualmente em FormData para preservar o boundary no Android
+      delete headers['Content-Type'];
+      delete headers['content-type'];
+    } else if (!headers['Content-Type'] && !headers['content-type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
     if (this.accessToken) {
-      headers.set('Authorization', `Bearer ${this.accessToken}`);
+      headers['Authorization'] = `Bearer ${this.accessToken}`;
     }
 
     const res = await fetch(this.buildUrl(path), {
@@ -231,28 +253,62 @@ class ApiClient {
   async uploadImage(
     uri: string,
     kind: 'avatar' | 'cover' | 'post' | 'capsule',
-    fileName = 'imagem.jpg',
-    mimeType = 'image/jpeg',
+    fileName?: string | null,
+    mimeType?: string | null,
+    options?: { base64?: string | null },
   ): Promise<UploadResponse> {
+    const inferredMime =
+      mimeType && mimeType.startsWith('image/')
+        ? mimeType
+        : uri.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : uri.toLowerCase().endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg';
+    const ext =
+      inferredMime === 'image/png'
+        ? 'png'
+        : inferredMime === 'image/webp'
+          ? 'webp'
+          : 'jpg';
+    const rawName = (fileName || '').trim();
+    const safeName = rawName
+      ? rawName.includes('.')
+        ? rawName
+        : `${rawName}.${ext}`
+      : `photo.${ext}`;
+
     const formData = new FormData();
     formData.append('kind', kind);
 
     if (Platform.OS === 'web') {
       const blobRes = await fetch(uri);
       const blob = await blobRes.blob();
-      formData.append('file', blob, fileName);
-    } else {
-      formData.append('file', {
-        uri,
-        name: fileName,
-        type: mimeType,
-      } as unknown as Blob);
+      formData.append('file', blob, safeName);
+      return this.request<UploadResponse>('/api/v1/uploads', {
+        method: 'POST',
+        body: formData,
+      });
     }
 
-    return this.request<UploadResponse>('/api/v1/uploads', {
-      method: 'POST',
-      body: formData,
-    });
+    formData.append('file', {
+      uri,
+      name: safeName,
+      type: inferredMime,
+    } as unknown as Blob);
+
+    try {
+      return await this.request<UploadResponse>('/api/v1/uploads', {
+        method: 'POST',
+        body: formData,
+      });
+    } catch (err) {
+      // Fallback seguro no Android para URIs content:// ou falhas de multipart
+      if (!(err instanceof ApiError) && options?.base64) {
+        return this.uploadImageBase64(options.base64, kind);
+      }
+      throw err;
+    }
   }
 
   uploadImageBase64(

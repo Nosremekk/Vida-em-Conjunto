@@ -10,7 +10,7 @@ def _post_select_sql() -> str:
         SELECT p.id, p.author_id, p.kind, p.body, p.photo_upload_id,
                p.send_to_widget, p.taken_at, p.created_at, p.updated_at,
                u.role AS author_role, u.display_name AS author_display_name,
-               u.accent_color AS author_accent_color,
+               u.accent_color AS author_accent_color, u.avatar_upload_id AS author_avatar_upload_id,
                (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id) AS comments_count
         FROM posts p
         JOIN users u ON u.id = p.author_id
@@ -151,7 +151,7 @@ def list_comments(conn: sqlite3.Connection, post_id: str) -> list[dict[str, Any]
         """
         SELECT pc.id, pc.post_id, pc.author_id, pc.body, pc.created_at, pc.updated_at,
                u.role AS author_role, u.display_name AS author_display_name,
-               u.accent_color AS author_accent_color
+               u.accent_color AS author_accent_color, u.avatar_upload_id AS author_avatar_upload_id
         FROM post_comments pc
         JOIN users u ON u.id = pc.author_id
         WHERE pc.post_id = ?
@@ -172,7 +172,7 @@ def get_comment_by_id(
         """
         SELECT pc.id, pc.post_id, pc.author_id, pc.body, pc.created_at, pc.updated_at,
                u.role AS author_role, u.display_name AS author_display_name,
-               u.accent_color AS author_accent_color
+               u.accent_color AS author_accent_color, u.avatar_upload_id AS author_avatar_upload_id
         FROM post_comments pc
         JOIN users u ON u.id = pc.author_id
         WHERE pc.post_id = ? AND pc.id = ?
@@ -252,7 +252,7 @@ def get_widget_slot(conn: sqlite3.Connection, slot: str) -> dict[str, Any] | Non
         SELECT ws.slot, ws.updated_at, ws.post_id,
                p.kind, p.body, p.photo_upload_id, p.created_at AS post_created_at,
                u.role AS author_role, u.display_name AS author_display_name,
-               u.accent_color AS author_accent_color
+               u.accent_color AS author_accent_color, u.avatar_upload_id AS author_avatar_upload_id
         FROM widget_state ws
         LEFT JOIN posts p ON p.id = ws.post_id
         LEFT JOIN users u ON u.id = p.author_id

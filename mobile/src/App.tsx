@@ -19,32 +19,66 @@ import { StatusBar } from 'expo-status-bar';
 import {
   BarChart3,
   BookOpen,
+  Calendar,
   Feather,
   Gamepad2,
   Lock,
   LogOut,
-  Moon,
-  Sun,
+  MapPin,
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from './api/client';
 import { UserPublic } from './api/types';
 import { realtime } from './api/ws';
+import { AvatarBadge } from './components/EditorialPrimitives';
 import { CapsulesScreen } from './screens/CapsulesScreen';
 import { CollectionsScreen } from './screens/CollectionsScreen';
 import { FeedScreen } from './screens/FeedScreen';
 import { GamesScreen } from './screens/GamesScreen';
 import { LoginScreen } from './screens/LoginScreen';
+import { MilestonesScreen } from './screens/MilestonesScreen';
+import { PlacesScreen } from './screens/PlacesScreen';
+import { ProfileScreen } from './screens/ProfileScreen';
 import { RetrospectivesScreen } from './screens/RetrospectivesScreen';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, SPACING, TYPOGRAPHY } from './theme/tokens';
 
-type TabKey = 'feed' | 'collections' | 'capsules' | 'retrospectives' | 'games';
+type TabKey =
+  | 'feed'
+  | 'collections'
+  | 'places'
+  | 'milestones'
+  | 'capsules'
+  | 'retrospectives'
+  | 'games'
+  | 'profile';
+
+const NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon: typeof Feather }[] = [
+  { key: 'feed', label: 'Diário', Icon: Feather },
+  { key: 'collections', label: 'Estante', Icon: BookOpen },
+  { key: 'places', label: 'Lugares', Icon: MapPin },
+  { key: 'milestones', label: 'Marcos', Icon: Calendar },
+  { key: 'capsules', label: 'Cápsulas', Icon: Lock },
+  { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
+  { key: 'games', label: 'Jogos', Icon: Gamepad2 },
+];
 
 function AppShell() {
-  const { mode, colors, toggleTheme } = useTheme();
+  const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isDesktop = width > 768;
+
   const [bootstrapping, setBootstrapping] = useState(true);
   const [user, setUser] = useState<UserPublic | null>(null);
   const [tab, setTab] = useState<TabKey>('feed');
@@ -89,61 +123,97 @@ function AppShell() {
 
   if (bootstrapping) {
     return (
-      <SafeAreaView style={[styles.center, { backgroundColor: colors.bg }]}>
+      <View style={[styles.center, { backgroundColor: colors.bg }]}>
         <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
           CARREGANDO CADERNO...
         </Text>
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!user) {
     return (
       <>
-        <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+        <StatusBar style="dark" />
         <LoginScreen onLoggedIn={handleLoggedIn} />
       </>
     );
   }
 
-  const tabs: { key: TabKey; label: string; Icon: typeof Feather }[] = [
-    { key: 'feed', label: 'Diário', Icon: Feather },
-    { key: 'collections', label: 'Estante', Icon: BookOpen },
-    { key: 'capsules', label: 'Cápsulas', Icon: Lock },
-    { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
-    { key: 'games', label: 'Jogos', Icon: Gamepad2 },
-  ];
+  const partnerColor = user.role === 'partner_a' ? colors.partnerA : colors.partnerB;
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]}>
-      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+    <View style={[styles.root, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
 
-      <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
+      <View
+        style={[
+          styles.header,
+          { borderBottomColor: colors.border, backgroundColor: colors.surface },
+        ]}
+      >
         <View style={styles.headerInner}>
-          <View style={styles.brandRow}>
+          <Pressable onPress={() => setTab('feed')} style={styles.brandRow}>
             <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary }]}>Diário</Text>
-            <View
-              style={[
-                styles.partnerDot,
-                {
-                  backgroundColor:
-                    user.role === 'partner_a' ? colors.partnerA : colors.partnerB,
-                },
-              ]}
-            />
-            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
-              {user.display_name.toUpperCase()}
-            </Text>
-          </View>
+          </Pressable>
+
+          {isDesktop ? (
+            <View style={styles.desktopNav}>
+              {NAV_ITEMS.map(({ key, label, Icon }) => {
+                const active = tab === key;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => setTab(key)}
+                    style={[
+                      styles.desktopNavItem,
+                      {
+                        borderBottomColor: active ? colors.accent : 'transparent',
+                      },
+                    ]}
+                  >
+                    <Icon
+                      size={15}
+                      color={active ? colors.accent : colors.textSecondary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                    <Text
+                      style={[
+                        TYPOGRAPHY.monoSmall,
+                        { color: active ? colors.accent : colors.textSecondary },
+                      ]}
+                    >
+                      {label.toUpperCase()}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
 
           <View style={styles.headerActions}>
-            <Pressable onPress={toggleTheme} style={styles.iconBtn} accessibilityLabel="Alternar tema">
-              {mode === 'dark' ? (
-                <Sun size={18} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
-              ) : (
-                <Moon size={18} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
-              )}
+            <Pressable
+              onPress={() => setTab('profile')}
+              style={[
+                styles.profileChip,
+                {
+                  borderColor: tab === 'profile' ? colors.accent : colors.border,
+                  backgroundColor: tab === 'profile' ? colors.accentSoft : colors.bg,
+                },
+              ]}
+              accessibilityLabel="Abrir perfil"
+            >
+              <AvatarBadge
+                name={user.display_name}
+                avatarUrl={user.avatar_url}
+                accentColor={partnerColor}
+                size={24}
+              />
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                {user.display_name.toUpperCase()}
+              </Text>
             </Pressable>
+
             <Pressable
               onPress={() => void handleLogout()}
               style={styles.iconBtn}
@@ -159,45 +229,60 @@ function AppShell() {
         <View style={styles.content}>
           {tab === 'feed' ? <FeedScreen currentUser={user} /> : null}
           {tab === 'collections' ? <CollectionsScreen currentUser={user} /> : null}
+          {tab === 'places' ? <PlacesScreen currentUser={user} /> : null}
+          {tab === 'milestones' ? <MilestonesScreen /> : null}
           {tab === 'capsules' ? <CapsulesScreen /> : null}
           {tab === 'retrospectives' ? <RetrospectivesScreen /> : null}
           {tab === 'games' ? <GamesScreen currentUser={user} /> : null}
+          {tab === 'profile' ? (
+            <ProfileScreen currentUser={user} onUserUpdated={setUser} />
+          ) : null}
         </View>
       </View>
 
-      <View
-        style={[
-          styles.tabBar,
-          { borderTopColor: colors.border, backgroundColor: colors.surface },
-        ]}
-      >
-        <View style={styles.tabBarInner}>
-          {tabs.map(({ key, label, Icon }) => {
-            const active = tab === key;
-            return (
-              <Pressable key={key} onPress={() => setTab(key)} style={styles.tabItem}>
-                <Icon
-                  size={18}
-                  color={active ? colors.accent : colors.textSecondary}
-                  strokeWidth={ICON_STROKE_WIDTH}
-                />
-                <Text
-                  style={[
-                    TYPOGRAPHY.monoSmall,
-                    {
-                      color: active ? colors.accent : colors.textSecondary,
-                      marginTop: 4,
-                    },
-                  ]}
-                >
-                  {label.toUpperCase()}
-                </Text>
-              </Pressable>
-            );
-          })}
+      {!isDesktop ? (
+        <View
+          style={[
+            styles.tabBar,
+            {
+              borderTopColor: colors.border,
+              backgroundColor: colors.surface,
+              paddingBottom: Math.max(insets.bottom, 10),
+            },
+          ]}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.mobileTabScroll}
+          >
+            {NAV_ITEMS.map(({ key, label, Icon }) => {
+              const active = tab === key;
+              return (
+                <Pressable key={key} onPress={() => setTab(key)} style={styles.tabItem}>
+                  <Icon
+                    size={18}
+                    color={active ? colors.accent : colors.textSecondary}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                  <Text
+                    style={[
+                      TYPOGRAPHY.monoSmall,
+                      {
+                        color: active ? colors.accent : colors.textSecondary,
+                        marginTop: 4,
+                      },
+                    ]}
+                  >
+                    {label.toUpperCase()}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
-      </View>
-    </SafeAreaView>
+      ) : null}
+    </View>
   );
 }
 
@@ -220,9 +305,11 @@ export default function App() {
   }
 
   return (
-    <ThemeProvider>
-      <AppShell />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -238,33 +325,49 @@ const styles = StyleSheet.create({
   header: {
     borderBottomWidth: 1,
     paddingHorizontal: SPACING.screen,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.sm,
   },
   headerInner: {
     width: '100%',
-    maxWidth: MAX_CONTENT_WIDTH,
+    maxWidth: 1080,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: SPACING.md,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
   },
-  partnerDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  headerActions: {
+  desktopNav: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
   },
+  desktopNavItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    borderBottomWidth: 2,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  profileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
   iconBtn: {
-    padding: 4,
+    padding: 6,
   },
   bodyWrapper: {
     flex: 1,
@@ -279,20 +382,18 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     borderTopWidth: 1,
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.sm,
+    paddingTop: SPACING.sm,
   },
-  tabBarInner: {
-    width: '100%',
-    maxWidth: MAX_CONTENT_WIDTH,
-    alignSelf: 'center',
-    flexDirection: 'row',
+  mobileTabScroll: {
+    flexGrow: 1,
     justifyContent: 'space-around',
+    paddingHorizontal: SPACING.sm,
   },
   tabItem: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
-    paddingHorizontal: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    minWidth: 68,
   },
 });

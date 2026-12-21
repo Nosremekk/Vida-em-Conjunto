@@ -1,0 +1,148 @@
+import * as ImagePicker from 'expo-image-picker';
+import { Camera, Check } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { api, ApiError } from '../api/client';
+import { UserPublic } from '../api/types';
+import {
+  AvatarBadge,
+  EditorialButton,
+  EditorialCard,
+  EditorialInput,
+  ErrorBanner,
+  HairlineDivider,
+  StatusBanner,
+} from '../components/EditorialPrimitives';
+import { useTheme } from '../theme/ThemeContext';
+import { ICON_STROKE_WIDTH, SPACING, TYPOGRAPHY } from '../theme/tokens';
+
+export function ProfileScreen({
+  currentUser,
+  onUserUpdated,
+}: {
+  currentUser: UserPublic;
+  onUserUpdated: (user: UserPublic) => void;
+}) {
+  const { colors } = useTheme();
+  const [displayName, setDisplayName] = useState(currentUser.display_name);
+  const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const partnerColor =
+    currentUser.role === 'partner_a' ? colors.partnerA : colors.partnerB;
+
+  const handlePickAvatar = async () => {
+    setError(null);
+    setSuccess(null);
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+    if (res.canceled || !res.assets[0]) return;
+
+    setUploadingAvatar(true);
+    try {
+      const up = await api.uploadImage(res.assets[0].uri, 'avatar', 'avatar.jpg');
+      const updated = await api.updateMe({ avatar_upload_id: up.id });
+      onUserUpdated(updated);
+      setSuccess('Foto de perfil atualizada.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar avatar.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleSaveName = async () => {
+    if (!displayName.trim()) {
+      setError('O nome exibido não pode ficar vazio.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await api.updateMe({ display_name: displayName.trim() });
+      onUserUpdated(updated);
+      setSuccess('Perfil salvo.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao salvar perfil.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Perfil</Text>
+      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginBottom: SPACING.lg }]}>
+        Nome exibido e fotografia usada no diário, comentários e widget.
+      </Text>
+
+      <ErrorBanner message={error} />
+      <StatusBanner message={success} />
+
+      <EditorialCard>
+        <View style={styles.avatarRow}>
+          <AvatarBadge
+            name={currentUser.display_name}
+            avatarUrl={currentUser.avatar_url}
+            accentColor={partnerColor}
+            size={64}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary }]}>
+              {currentUser.display_name}
+            </Text>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, marginTop: 2 }]}>
+              @{currentUser.username} ·{' '}
+              {currentUser.role === 'partner_a' ? 'PARCEIRO A' : 'PARCEIRO B'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ marginTop: SPACING.md }}>
+          <EditorialButton
+            label={uploadingAvatar ? 'Enviando foto...' : 'Alterar foto de avatar'}
+            variant="secondary"
+            disabled={uploadingAvatar}
+            icon={<Camera size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={() => void handlePickAvatar()}
+          />
+        </View>
+
+        <HairlineDivider style={{ marginVertical: SPACING.lg }} />
+
+        <EditorialInput
+          label="Nome exibido"
+          value={displayName}
+          onChangeText={setDisplayName}
+          placeholder="Seu nome no caderno"
+        />
+
+        <EditorialButton
+          label={saving ? 'Salvando...' : 'Salvar alterações'}
+          disabled={saving}
+          icon={<Check size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
+          onPress={() => void handleSaveName()}
+        />
+      </EditorialCard>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    paddingBottom: SPACING.xxxl,
+  },
+  avatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+});

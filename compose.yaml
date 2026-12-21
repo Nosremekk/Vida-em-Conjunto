@@ -37,6 +37,18 @@ services:
       - caddy_config:/config
     mem_limit: 128m
 
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    profiles: ["ntfy"]
+    command: ["serve"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2586:80"
+    volumes:
+      - ntfy_cache:/var/cache/ntfy
+    mem_limit: 64m
+
 volumes:
   caddy_data:
   caddy_config:
+  ntfy_cache:

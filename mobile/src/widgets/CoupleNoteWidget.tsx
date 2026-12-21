@@ -34,12 +34,26 @@ export function CoupleNoteWidget({ data }: { data: WidgetViewModel }) {
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
           <FlexWidget
             style={{
-              width: 3,
-              height: 12,
-              backgroundColor: accentHex,
-              marginRight: 6,
+              width: 22,
+              height: 22,
+              borderRadius: 11,
+              borderWidth: 1,
+              borderColor: accentHex,
+              backgroundColor: '#EFEAE0',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginRight: 8,
             }}
-          />
+          >
+            <TextWidget
+              text={data.authorInitial}
+              style={{
+                fontSize: 10,
+                color: accentHex,
+                fontFamily: 'monospace',
+              }}
+            />
+          </FlexWidget>
           <TextWidget
             text={data.authorName}
             style={{

@@ -1,0 +1,416 @@
+import * as ImagePicker from 'expo-image-picker';
+import { Image as ImageIcon, MapPin, Plus } from 'lucide-react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { api, ApiError } from '../api/client';
+import { Place, PlaceCategory, PlaceStatus, UserPublic } from '../api/types';
+import { AuthImage } from '../components/AuthImage';
+import {
+  EditorialButton,
+  EditorialCard,
+  EditorialInput,
+  EmptyState,
+  ErrorBanner,
+  HairlineDivider,
+  StatusBanner,
+  TagBadge,
+} from '../components/EditorialPrimitives';
+import { useTheme } from '../theme/ThemeContext';
+import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { formatRating } from '../utils/format';
+
+const CATEGORY_LABELS: Record<PlaceCategory, string> = {
+  restaurante: 'Restaurante',
+  cafe: 'Café',
+  parque: 'Parque',
+  viagem: 'Viagem',
+  outro: 'Outro',
+};
+
+export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
+  const { colors } = useTheme();
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [filterStatus, setFilterStatus] = useState<PlaceStatus | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showForm, setShowForm] = useState(false);
+
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<PlaceCategory>('restaurante');
+  const [locationText, setLocationText] = useState('');
+  const [status, setStatus] = useState<PlaceStatus>('quero_ir');
+  const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [myRating, setMyRating] = useState('');
+  const [myNotes, setMyNotes] = useState('');
+
+  const [error, setError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const loadPlaces = useCallback(async () => {
+    try {
+      const list = await api.listPlaces({
+        status: filterStatus === 'all' ? undefined : filterStatus,
+        q: searchQuery.trim() || undefined,
+      });
+      setPlaces(list);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao carregar lugares.');
+    }
+  }, [filterStatus, searchQuery]);
+
+  useEffect(() => {
+    void loadPlaces();
+  }, [loadPlaces]);
+
+  const handlePickPhoto = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    });
+    if (!res.canceled && res.assets[0]) {
+      setPickedUri(res.assets[0].uri);
+    }
+  };
+
+  const handleCreate = async () => {
+    if (!name.trim()) {
+      setError('Informe o nome do lugar.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      let photoUploadId: string | null = null;
+      if (pickedUri) {
+        const up = await api.uploadImage(pickedUri, 'post', 'lugar.jpg');
+        photoUploadId = up.id;
+      }
+      await api.createPlace({
+        name: name.trim(),
+        category,
+        location_text: locationText.trim() || null,
+        status,
+        visit_date: status === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+        photo_upload_id: photoUploadId,
+      });
+      setName('');
+      setLocationText('');
+      setPickedUri(null);
+      setShowForm(false);
+      setStatusMsg('Lugar adicionado ao caderno.');
+      await loadPlaces();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao salvar lugar.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleVisited = async (place: Place) => {
+    const next: PlaceStatus = place.status === 'quero_ir' ? 'fomos' : 'quero_ir';
+    try {
+      await api.updatePlace(place.id, {
+        status: next,
+        visit_date: next === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+      });
+      await loadPlaces();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao alterar status.');
+    }
+  };
+
+  const startReview = (place: Place) => {
+    setEditingId(place.id);
+    const r = currentUser.role === 'partner_a' ? place.rating_a : place.rating_b;
+    const n = currentUser.role === 'partner_a' ? place.notes_a : place.notes_b;
+    setMyRating(r !== null ? String(r) : '');
+    setMyNotes(n ?? '');
+  };
+
+  const handleSaveReview = async (placeId: string) => {
+    const parsed = myRating.trim() === '' ? null : Number(myRating.replace(',', '.'));
+    if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 10)) {
+      setError('A nota deve estar entre 0 e 10.');
+      return;
+    }
+    setError(null);
+    try {
+      const patch =
+        currentUser.role === 'partner_a'
+          ? { rating_a: parsed, notes_a: myNotes.trim() || null }
+          : { rating_b: parsed, notes_b: myNotes.trim() || null };
+      await api.updatePlace(placeId, patch);
+      setEditingId(null);
+      setStatusMsg('Avaliação registrada.');
+      await loadPlaces();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao salvar avaliação.');
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.rowBetween}>
+        <View>
+          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>
+            Caderno de Lugares
+          </Text>
+          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
+            Restaurantes, cafés, parques e viagens para ir ou revisitar.
+          </Text>
+        </View>
+        <EditorialButton
+          label={showForm ? 'Fechar' : 'Novo lugar'}
+          variant="secondary"
+          icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+          onPress={() => setShowForm((v) => !v)}
+        />
+      </View>
+
+      <View style={{ marginTop: SPACING.md }}>
+        <ErrorBanner message={error} />
+        <StatusBanner message={statusMsg} />
+      </View>
+
+      {showForm ? (
+        <EditorialCard style={{ marginBottom: SPACING.lg }}>
+          <EditorialInput
+            label="Nome do lugar"
+            value={name}
+            onChangeText={setName}
+            placeholder="Ex.: Cafeteria do Mirante"
+          />
+          <EditorialInput
+            label="Bairro / Cidade (opcional)"
+            value={locationText}
+            onChangeText={setLocationText}
+            placeholder="Ex.: Pinheiros, São Paulo"
+          />
+          <View style={[styles.row, { gap: SPACING.xs, marginBottom: SPACING.md }]}>
+            {(['restaurante', 'cafe', 'parque', 'viagem', 'outro'] as PlaceCategory[]).map((c) => (
+              <Pressable
+                key={c}
+                onPress={() => setCategory(c)}
+                style={[
+                  styles.pill,
+                  {
+                    borderColor: category === c ? colors.accent : colors.border,
+                    backgroundColor: category === c ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {CATEGORY_LABELS[c].toUpperCase()}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={[styles.row, { gap: SPACING.sm, marginBottom: SPACING.md }]}>
+            {(['quero_ir', 'fomos'] as PlaceStatus[]).map((st) => (
+              <Pressable
+                key={st}
+                onPress={() => setStatus(st)}
+                style={[
+                  styles.pill,
+                  {
+                    borderColor: status === st ? colors.accent : colors.border,
+                    backgroundColor: status === st ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {st === 'quero_ir' ? 'QUERO IR' : 'FOMOS'}
+                </Text>
+              </Pressable>
+            ))}
+            <EditorialButton
+              label={pickedUri ? 'Foto anexada' : 'Foto'}
+              variant="secondary"
+              icon={<ImageIcon size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+              onPress={() => void handlePickPhoto()}
+            />
+          </View>
+          <EditorialButton
+            label={submitting ? 'Salvando...' : 'Salvar lugar'}
+            disabled={submitting}
+            onPress={() => void handleCreate()}
+          />
+        </EditorialCard>
+      ) : null}
+
+      <View style={[styles.rowBetween, { marginBottom: SPACING.md }]}>
+        <View style={[styles.row, { gap: SPACING.xs }]}>
+          {(['all', 'quero_ir', 'fomos'] as const).map((st) => (
+            <Pressable
+              key={st}
+              onPress={() => setFilterStatus(st)}
+              style={[
+                styles.pill,
+                {
+                  borderColor: filterStatus === st ? colors.borderStrong : colors.border,
+                  backgroundColor: filterStatus === st ? colors.surface : 'transparent',
+                },
+              ]}
+            >
+              <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>
+                {st === 'all' ? 'TODOS' : st === 'quero_ir' ? 'QUERO IR' : 'FOMOS'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={{ flex: 1, maxWidth: 260 }}>
+          <EditorialInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Buscar lugar ou bairro..."
+            style={{ marginBottom: 0 }}
+          />
+        </View>
+      </View>
+
+      {places.length === 0 ? (
+        <EmptyState
+          icon={<MapPin size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
+          title="Nenhum lugar anotado."
+          subtitle="Registre cafés, restaurantes ou destinos de viagem."
+        />
+      ) : (
+        places.map((p) => (
+          <EditorialCard key={p.id} style={{ marginBottom: SPACING.md }}>
+            <View style={styles.rowBetween}>
+              <View style={[styles.row, { gap: SPACING.sm }]}>
+                <Pressable onPress={() => void handleToggleVisited(p)}>
+                  <TagBadge
+                    label={p.status === 'fomos' ? 'Fomos' : 'Quero ir'}
+                    tone={p.status === 'fomos' ? 'success' : 'accent'}
+                  />
+                </Pressable>
+                <TagBadge label={CATEGORY_LABELS[p.category]} />
+              </View>
+              {p.visit_date ? (
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                  {p.visit_date}
+                </Text>
+              ) : null}
+            </View>
+
+            {p.photo_url ? (
+              <AuthImage
+                path={p.photo_url}
+                style={[styles.photo, { borderColor: colors.border }]}
+              />
+            ) : null}
+
+            <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary, marginTop: SPACING.sm }]}>
+              {p.name}
+            </Text>
+            {p.location_text ? (
+              <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 2 }]}>
+                {p.location_text}
+              </Text>
+            ) : null}
+
+            <View style={[styles.scoresRow, { borderColor: colors.border }]}>
+              <Text style={[TYPOGRAPHY.mono, { color: colors.partnerA }]}>
+                A {formatRating(p.rating_a)}
+              </Text>
+              <Text style={[TYPOGRAPHY.mono, { color: colors.partnerB }]}>
+                B {formatRating(p.rating_b)}
+              </Text>
+              <Text style={[TYPOGRAPHY.mono, { color: colors.textPrimary }]}>
+                MÉDIA {formatRating(p.rating_avg)}
+              </Text>
+            </View>
+
+            {p.notes_a ? (
+              <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 6 }]}>
+                A: {p.notes_a}
+              </Text>
+            ) : null}
+            {p.notes_b ? (
+              <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 4 }]}>
+                B: {p.notes_b}
+              </Text>
+            ) : null}
+
+            <HairlineDivider style={{ marginVertical: SPACING.md }} />
+
+            {editingId === p.id ? (
+              <View>
+                <EditorialInput
+                  label="Sua nota (0 a 10)"
+                  value={myRating}
+                  onChangeText={setMyRating}
+                  keyboardType="decimal-pad"
+                  mono
+                />
+                <EditorialInput
+                  label="Suas anotações"
+                  value={myNotes}
+                  onChangeText={setMyNotes}
+                  multiline
+                />
+                <View style={[styles.row, { gap: SPACING.sm }]}>
+                  <EditorialButton label="Salvar" onPress={() => void handleSaveReview(p.id)} />
+                  <EditorialButton
+                    label="Cancelar"
+                    variant="secondary"
+                    onPress={() => setEditingId(null)}
+                  />
+                </View>
+              </View>
+            ) : (
+              <EditorialButton
+                label="Avaliar e anotar"
+                variant="secondary"
+                onPress={() => startReview(p)}
+              />
+            )}
+          </EditorialCard>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    paddingBottom: SPACING.xxxl,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
+  },
+  pill: {
+    borderWidth: 1,
+    borderRadius: RADII.badge,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  photo: {
+    width: '100%',
+    height: 200,
+    borderWidth: 1,
+    borderRadius: RADII.image,
+    marginTop: SPACING.md,
+  },
+  scoresRow: {
+    flexDirection: 'row',
+    gap: SPACING.lg,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+  },
+});

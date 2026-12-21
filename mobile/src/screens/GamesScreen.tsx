@@ -14,8 +14,20 @@ import {
   HairlineDivider,
   TagBadge,
 } from '../components/EditorialPrimitives';
+import { CheckersBoard } from '../components/games/CheckersBoard';
+import { Connect4Board } from '../components/games/Connect4Board';
+import { QuizGameView } from '../components/games/QuizGameView';
+import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+
+const GAME_LABELS: Record<string, string> = {
+  chess: 'Xadrez',
+  tictactoe: 'Jogo da Velha',
+  connect4: 'Ligar 4',
+  checkers: 'Dama',
+  quiz: 'Quiz do Casal',
+};
 
 export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const { colors } = useTheme();
@@ -75,11 +87,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
     }
   };
 
-  const handleMoveUci = async (uci: string) => {
+  const handleSubmitMove = async (move: Record<string, unknown>) => {
     if (!activeGame) return;
     setError(null);
     try {
-      await api.submitGameMove(activeGame.id, { uci });
+      await api.submitGameMove(activeGame.id, move);
       await loadDetail(activeGame.id);
       await loadList();
     } catch (err) {
@@ -99,83 +111,102 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
     }
   };
 
-  const renderActiveGame = () => {
+  const renderGameBoard = () => {
     if (!activeGame) return null;
     const isMyTurn = activeGame.status === 'active' && activeGame.turn_user_id === currentUser.id;
-    const fen = typeof activeGame.state.fen === 'string' ? activeGame.state.fen : '';
-    const lastMoveUci =
-      typeof activeGame.state.last_move_uci === 'string' ? activeGame.state.last_move_uci : null;
-    const orientation: 'white' | 'black' =
-      activeGame.players.black === currentUser.id ? 'black' : 'white';
 
-    return (
-      <EditorialCard style={{ marginBottom: SPACING.xl }}>
-        <View style={styles.rowBetween}>
-          <View style={[styles.row, { gap: SPACING.sm }]}>
-            <TagBadge label={activeGame.game_type} tone="accent" />
-            <TagBadge
-              label={
-                activeGame.status === 'active'
-                  ? isMyTurn
-                    ? 'Sua vez'
-                    : 'Aguardando parceiro'
-                  : activeGame.termination_reason ?? activeGame.status
-              }
-              tone={activeGame.status === 'active' ? 'neutral' : 'success'}
-            />
-          </View>
-          <EditorialButton
-            label="Fechar"
-            variant="ghost"
-            onPress={() => setActiveGame(null)}
-          />
-        </View>
-
-        <HairlineDivider style={{ marginVertical: SPACING.md }} />
-
-        {activeGame.game_type === 'chess' && fen ? (
+    if (activeGame.game_type === 'chess') {
+      const fen = typeof activeGame.state.fen === 'string' ? activeGame.state.fen : '';
+      const lastMoveUci =
+        typeof activeGame.state.last_move_uci === 'string' ? activeGame.state.last_move_uci : null;
+      const orientation: 'white' | 'black' =
+        activeGame.players.black === currentUser.id ? 'black' : 'white';
+      return (
+        <>
           <ChessBoard
             fen={fen}
             orientation={orientation}
             lastMoveUci={lastMoveUci}
             canMove={isMyTurn}
-            onMoveUci={(uci) => void handleMoveUci(uci)}
+            onMoveUci={(uci) => void handleSubmitMove({ uci })}
           />
-        ) : (
-          <Text style={[TYPOGRAPHY.mono, { color: colors.textSecondary }]}>
-            {JSON.stringify(activeGame.state, null, 2)}
-          </Text>
-        )}
-
-        <View style={{ marginTop: SPACING.lg }}>
-          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
-            HISTÓRICO DE LANCES
-          </Text>
-          <View
-            style={[
-              styles.pgnBox,
-              { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[TYPOGRAPHY.mono, { color: colors.textPrimary }]}>
-              {typeof activeGame.state.pgn === 'string' && activeGame.state.pgn
-                ? activeGame.state.pgn
-                : 'Nenhum lance registrado ainda.'}
+          <View style={{ marginTop: SPACING.lg }}>
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+              HISTÓRICO DE LANCES
             </Text>
+            <View
+              style={[
+                styles.pgnBox,
+                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[TYPOGRAPHY.mono, { color: colors.textPrimary }]}>
+                {typeof activeGame.state.pgn === 'string' && activeGame.state.pgn
+                  ? activeGame.state.pgn
+                  : 'Nenhum lance registrado ainda.'}
+              </Text>
+            </View>
           </View>
-        </View>
+        </>
+      );
+    }
 
-        {activeGame.status === 'active' ? (
-          <View style={{ marginTop: SPACING.md }}>
-            <EditorialButton
-              label="Desistir da partida"
-              variant="danger"
-              icon={<Flag size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
-              onPress={() => void handleResign()}
-            />
-          </View>
-        ) : null}
-      </EditorialCard>
+    if (activeGame.game_type === 'tictactoe') {
+      const board = (activeGame.state.board as (string | null)[] | undefined) ?? Array(9).fill(null);
+      const winningLine = (activeGame.state.winning_line as number[] | null | undefined) ?? null;
+      return (
+        <TicTacToeBoard
+          board={board}
+          winningLine={winningLine}
+          canMove={isMyTurn}
+          onSelectIndex={(index) => void handleSubmitMove({ index })}
+        />
+      );
+    }
+
+    if (activeGame.game_type === 'connect4') {
+      const board = (activeGame.state.board as (string | null)[][] | undefined) ?? [];
+      const winningCells =
+        (activeGame.state.winning_cells as number[][] | null | undefined) ?? null;
+      return (
+        <Connect4Board
+          board={board}
+          winningCells={winningCells}
+          canMove={isMyTurn}
+          onSelectColumn={(column) => void handleSubmitMove({ column })}
+        />
+      );
+    }
+
+    if (activeGame.game_type === 'checkers') {
+      const board = (activeGame.state.board as (string | null)[][] | undefined) ?? [];
+      const mySide: 'red' | 'black' = activeGame.players.black === currentUser.id ? 'black' : 'red';
+      return (
+        <CheckersBoard
+          board={board}
+          mySide={mySide}
+          canMove={isMyTurn}
+          onMove={(from, to) => void handleSubmitMove({ from, to })}
+        />
+      );
+    }
+
+    if (activeGame.game_type === 'quiz') {
+      return (
+        <QuizGameView
+          state={activeGame.state}
+          myUserId={currentUser.id}
+          isMyTurn={isMyTurn}
+          isActive={activeGame.status === 'active'}
+          onSubmitMove={(move) => void handleSubmitMove(move)}
+        />
+      );
+    }
+
+    return (
+      <Text style={[TYPOGRAPHY.mono, { color: colors.textSecondary }]}>
+        {JSON.stringify(activeGame.state, null, 2)}
+      </Text>
     );
   };
 
@@ -188,7 +219,47 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
       <ErrorBanner message={error} />
 
-      {renderActiveGame()}
+      {activeGame ? (
+        <EditorialCard style={{ marginBottom: SPACING.xl }}>
+          <View style={styles.rowBetween}>
+            <View style={[styles.row, { gap: SPACING.sm }]}>
+              <TagBadge
+                label={GAME_LABELS[activeGame.game_type] ?? activeGame.game_type}
+                tone="accent"
+              />
+              <TagBadge
+                label={
+                  activeGame.status === 'active'
+                    ? activeGame.turn_user_id === currentUser.id
+                      ? 'Sua vez'
+                      : 'Aguardando parceiro'
+                    : activeGame.termination_reason ?? activeGame.status
+                }
+                tone={activeGame.status === 'active' ? 'neutral' : 'success'}
+              />
+            </View>
+            <EditorialButton
+              label="Fechar"
+              variant="ghost"
+              onPress={() => setActiveGame(null)}
+            />
+          </View>
+
+          <HairlineDivider style={{ marginVertical: SPACING.md }} />
+          {renderGameBoard()}
+
+          {activeGame.status === 'active' ? (
+            <View style={{ marginTop: SPACING.md }}>
+              <EditorialButton
+                label="Desistir da partida"
+                variant="danger"
+                icon={<Flag size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
+                onPress={() => void handleResign()}
+              />
+            </View>
+          ) : null}
+        </EditorialCard>
+      ) : null}
 
       <EditorialCard style={{ marginBottom: SPACING.lg }}>
         <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
@@ -225,7 +296,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               <EditorialCard accentBorder={activeGame?.id === g.id}>
                 <View style={styles.rowBetween}>
                   <View style={[styles.row, { gap: SPACING.sm }]}>
-                    <TagBadge label={g.game_type} />
+                    <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
                     <TagBadge
                       label={
                         g.status === 'active'

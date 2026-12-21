@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response, status
 
-from app.dependencies import CurrentUserDep, DbDep, WsManagerDep
+from app.dependencies import CurrentUserDep, DbDep, NtfyServiceDep, WsManagerDep
 from app.schemas.capsules import CapsuleCreateRequest, CapsuleResponse
 from app.services import capsules as capsules_service
 
@@ -45,6 +45,7 @@ async def open_capsule(
     _current_user: CurrentUserDep,
     conn: DbDep,
     ws_manager: WsManagerDep,
+    ntfy_service: NtfyServiceDep,
 ) -> CapsuleResponse:
     capsule, newly_opened = capsules_service.open_capsule(conn, capsule_id)
     if newly_opened:
@@ -54,6 +55,10 @@ async def open_capsule(
                 "capsule_id": capsule.id,
                 "title": capsule.title,
             },
+        )
+        await ntfy_service.notify(
+            title="Cápsula do tempo aberta",
+            message=f"A cápsula '{capsule.title}' acabou de ser aberta.",
         )
     return capsule
 

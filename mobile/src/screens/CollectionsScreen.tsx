@@ -1,4 +1,4 @@
-import { BookOpen, FolderPlus, Plus } from 'lucide-react-native';
+import { BookOpen, FolderPlus, Plus, Shuffle } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -43,6 +43,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [myRating, setMyRating] = useState('');
   const [myReview, setMyReview] = useState('');
+  const [pickedItem, setPickedItem] = useState<CollectionItem | null>(null);
 
   const loadCollections = useCallback(async () => {
     try {
@@ -153,26 +154,86 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
     }
   };
 
+  const handleShuffle = () => {
+    const candidates = items.filter((i) => i.status === 'planejado');
+    if (candidates.length === 0) {
+      setError('Não há itens com status Planejado nesta visão para sortear.');
+      setPickedItem(null);
+      return;
+    }
+    setError(null);
+    const pool =
+      candidates.length > 1 && pickedItem
+        ? candidates.filter((c) => c.id !== pickedItem.id)
+        : candidates;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    setPickedItem(chosen ?? candidates[0]);
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.rowBetween}>
         <View>
           <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>
-            Estante & Fichas
+            Estante e Fichas
           </Text>
           <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
             Coleções do casal, planejador e avaliações individuais.
           </Text>
         </View>
-        <EditorialButton
-          label="Nova coleção"
-          variant="secondary"
-          icon={<FolderPlus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-          onPress={() => setShowNewCol((v) => !v)}
-        />
+        <View style={[styles.row, { gap: SPACING.sm }]}>
+          <EditorialButton
+            label="Sortear"
+            variant="secondary"
+            icon={<Shuffle size={16} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={handleShuffle}
+          />
+          <EditorialButton
+            label="Nova coleção"
+            variant="secondary"
+            icon={<FolderPlus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={() => setShowNewCol((v) => !v)}
+          />
+        </View>
       </View>
 
       <ErrorBanner message={error} />
+
+      {pickedItem ? (
+        <EditorialCard accentBorder style={{ marginTop: SPACING.md }}>
+          <View style={styles.rowBetween}>
+            <TagBadge label="Sugestão sorteada" tone="accent" />
+            {pickedItem.collection_name ? (
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                {pickedItem.collection_name.toUpperCase()}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary, marginTop: SPACING.sm }]}>
+            {pickedItem.title}
+          </Text>
+          {pickedItem.subtitle ? (
+            <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 2 }]}>
+              {pickedItem.subtitle}
+            </Text>
+          ) : null}
+          <View style={[styles.row, { gap: SPACING.sm, marginTop: SPACING.md }]}>
+            <EditorialButton label="Sortear outro" variant="secondary" onPress={handleShuffle} />
+            <EditorialButton
+              label="Iniciar agora"
+              onPress={() => {
+                void handleCycleStatus(pickedItem);
+                setPickedItem(null);
+              }}
+            />
+            <EditorialButton
+              label="Fechar"
+              variant="ghost"
+              onPress={() => setPickedItem(null)}
+            />
+          </View>
+        </EditorialCard>
+      ) : null}
 
       {showNewCol ? (
         <EditorialCard style={{ marginTop: SPACING.md }}>

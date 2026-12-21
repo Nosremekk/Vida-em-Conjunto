@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.dependencies import CurrentUserDep, DbDep, PushServiceDep, WsManagerDep
+from app.dependencies import CurrentUserDep, DbDep, NtfyServiceDep, PushServiceDep, WsManagerDep
 from app.schemas.posts import (
     PaginatedPostsResponse,
     PartnerRole,
@@ -51,6 +51,7 @@ async def create_post(
     conn: DbDep,
     ws_manager: WsManagerDep,
     push_service: PushServiceDep,
+    ntfy_service: NtfyServiceDep,
 ) -> PostResponse:
     post, widget_updated_at = posts_service.create_post(
         conn,
@@ -83,6 +84,10 @@ async def create_post(
                 updated_at=widget_updated_at,
             ),
         )
+        await ntfy_service.notify(
+            title=f"Novo destaque no widget ({post.author_display_name})",
+            message=post.body[:160],
+        )
     return post
 
 
@@ -103,6 +108,7 @@ async def update_post(
     conn: DbDep,
     ws_manager: WsManagerDep,
     push_service: PushServiceDep,
+    ntfy_service: NtfyServiceDep,
 ) -> PostResponse:
     post, widget_updated_at = posts_service.update_post(
         conn,
@@ -127,6 +133,10 @@ async def update_post(
                 post_id=post.id,
                 updated_at=widget_updated_at,
             ),
+        )
+        await ntfy_service.notify(
+            title=f"Novo destaque no widget ({post.author_display_name})",
+            message=post.body[:160],
         )
     return post
 

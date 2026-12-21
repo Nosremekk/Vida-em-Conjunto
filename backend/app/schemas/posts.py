@@ -42,6 +42,7 @@ class PostCommentResponse(BaseModel):
     author_role: PartnerRole
     author_display_name: str
     author_accent_color: str
+    author_avatar_url: str | None = None
     body: str
     created_at: str
     updated_at: str
@@ -53,6 +54,7 @@ class PostResponse(BaseModel):
     author_role: PartnerRole
     author_display_name: str
     author_accent_color: str
+    author_avatar_url: str | None = None
     kind: PostKind
     body: str
     photo_upload_id: str | None = None
@@ -83,6 +85,7 @@ class WidgetPostSummary(BaseModel):
     author_role: PartnerRole
     author_display_name: str
     author_accent_color: str
+    author_avatar_url: str | None = None
     photo_thumb_url: str | None = None
     created_at: str
 

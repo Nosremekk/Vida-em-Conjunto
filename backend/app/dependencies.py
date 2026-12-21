@@ -12,6 +12,7 @@ from app.db import connect
 from app.errors import AppError
 from app.repositories import users as users_repo
 from app.security import decode_access_token
+from app.services.ntfy import NtfyService
 from app.services.push import PushNotificationService
 from app.ws_manager import ConnectionManager
 
@@ -75,3 +76,10 @@ def get_push_service(request: Request) -> PushNotificationService:
 
 
 PushServiceDep = Annotated[PushNotificationService, Depends(get_push_service)]
+
+
+def get_ntfy_service(request: Request) -> NtfyService:
+    return request.app.state.ntfy_service
+
+
+NtfyServiceDep = Annotated[NtfyService, Depends(get_ntfy_service)]

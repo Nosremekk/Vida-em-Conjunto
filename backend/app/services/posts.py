@@ -23,6 +23,10 @@ from app.schemas.posts import (
 )
 
 
+def _avatar_thumb(upload_id: str | None) -> str | None:
+    return f"/api/v1/uploads/{upload_id}?thumb=true" if upload_id else None
+
+
 def _to_post_response(row: dict[str, Any]) -> PostResponse:
     photo_id = row.get("photo_upload_id")
     return PostResponse(
@@ -31,6 +35,7 @@ def _to_post_response(row: dict[str, Any]) -> PostResponse:
         author_role=row["author_role"],
         author_display_name=row["author_display_name"],
         author_accent_color=row["author_accent_color"],
+        author_avatar_url=_avatar_thumb(row.get("author_avatar_upload_id")),
         kind=row["kind"],
         body=row["body"],
         photo_upload_id=photo_id,
@@ -52,6 +57,7 @@ def _to_comment_response(row: dict[str, Any]) -> PostCommentResponse:
         author_role=row["author_role"],
         author_display_name=row["author_display_name"],
         author_accent_color=row["author_accent_color"],
+        author_avatar_url=_avatar_thumb(row.get("author_avatar_upload_id")),
         body=row["body"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -261,6 +267,7 @@ def get_widget_latest(conn: sqlite3.Connection, *, slot: WidgetSlot) -> WidgetLa
         author_role=row["author_role"],
         author_display_name=row["author_display_name"],
         author_accent_color=row["author_accent_color"],
+        author_avatar_url=_avatar_thumb(row.get("author_avatar_upload_id")),
         photo_thumb_url=f"/api/v1/uploads/{photo_id}?thumb=true" if photo_id else None,
         created_at=row["post_created_at"],
     )

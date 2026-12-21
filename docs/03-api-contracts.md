@@ -313,3 +313,18 @@ Todos os endpoints são genéricos por `game_type` e `game_id`, delegando valida
 | `game.moved` | `{"game_id": "uuid", "game_type": "chess", "move_number": 1, "move": {...}, "state": {...}, "status": "active", "turn_user_id": "uuid"}` | Lance validado e persistido |
 | `game.finished` | `{"game_id": "uuid", "game_type": "chess", "status": "finished", "winner_user_id": "uuid", "termination_reason": "checkmate"}` | Fim da partida |
 | `error` | `{"code": "ILLEGAL_MOVE", "message": "Lance inválido."}` | Erro específico do comando WS |
+
+---
+
+## 10. Datas e Marcos (`/api/v1/milestones`) e Caderno de Lugares (`/api/v1/places`)
+
+| Método | Rota | Descrição | Erros comuns |
+|---|---|---|---|
+| `GET` | `/api/v1/milestones` | Lista marcos com `days_delta` calculado em UTC | `401` |
+| `POST` | `/api/v1/milestones` | Cria marco (`past`, `upcoming`, `recurring_annual`) | `422` |
+| `PATCH` | `/api/v1/milestones/{milestone_id}` | Atualiza marco | `404`, `422` |
+| `DELETE` | `/api/v1/milestones/{milestone_id}` | Remove marco | `404` |
+| `GET` | `/api/v1/places` | Lista lugares (`?status=quero_ir\|fomos&category=&q=`) via `v_place_stats` | `401` |
+| `POST` | `/api/v1/places` | Cria lugar (`403` se tentar definir nota/nota textual do outro parceiro) | `403`, `422` |
+| `PATCH` | `/api/v1/places/{place_id}` | Atualiza lugar (`403` se tentar alterar nota/notas do outro parceiro) | `403`, `404`, `422` |
+| `DELETE` | `/api/v1/places/{place_id}` | Remove lugar | `404` |

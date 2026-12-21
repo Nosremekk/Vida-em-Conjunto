@@ -8,6 +8,7 @@ import { Post, PostComment, PostKind, UserPublic, WidgetLatestResponse } from '.
 import { realtime } from '../api/ws';
 import { AuthImage } from '../components/AuthImage';
 import {
+  AvatarBadge,
   EditorialButton,
   EditorialCard,
   EditorialInput,
@@ -142,7 +143,7 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Diário & Recados</Text>
+      <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Diário e Recados</Text>
       <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginBottom: SPACING.lg }]}>
         Registros fotográficos do dia a dia e bilhetes rápidos para a tela inicial.
       </Text>
@@ -282,7 +283,12 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
             <EditorialCard key={post.id} style={{ marginBottom: SPACING.md }}>
               <View style={styles.rowBetween}>
                 <View style={[styles.row, { gap: SPACING.sm }]}>
-                  <View style={[styles.dot, { backgroundColor: partnerColor }]} />
+                  <AvatarBadge
+                    name={post.author_display_name}
+                    avatarUrl={post.author_avatar_url}
+                    accentColor={partnerColor}
+                    size={26}
+                  />
                   <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>
                     {post.author_display_name.toUpperCase()}
                   </Text>
@@ -344,10 +350,20 @@ export function FeedScreen({ currentUser }: { currentUser: UserPublic }) {
                       key={c.id}
                       style={[styles.commentItem, { borderTopColor: colors.border }]}
                     >
-                      <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
-                        {c.author_display_name} · {formatDateTime(c.created_at)}
-                      </Text>
-                      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, marginTop: 2 }]}>
+                      <View style={[styles.row, { gap: 6 }]}>
+                        <AvatarBadge
+                          name={c.author_display_name}
+                          avatarUrl={c.author_avatar_url}
+                          accentColor={
+                            c.author_role === 'partner_a' ? colors.partnerA : colors.partnerB
+                          }
+                          size={20}
+                        />
+                        <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+                          {c.author_display_name} · {formatDateTime(c.created_at)}
+                        </Text>
+                      </View>
+                      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, marginTop: 4 }]}>
                         {c.body}
                       </Text>
                     </View>

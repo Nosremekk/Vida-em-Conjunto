@@ -111,6 +111,7 @@ export interface PostComment {
   author_role: PartnerRole;
   author_display_name: string;
   author_accent_color: string;
+  author_avatar_url: string | null;
   body: string;
   created_at: string;
   updated_at: string;
@@ -122,6 +123,7 @@ export interface Post {
   author_role: PartnerRole;
   author_display_name: string;
   author_accent_color: string;
+  author_avatar_url: string | null;
   kind: PostKind;
   body: string;
   photo_upload_id: string | null;
@@ -148,6 +150,7 @@ export interface WidgetLatestResponse {
     author_role: PartnerRole;
     author_display_name: string;
     author_accent_color: string;
+    author_avatar_url: string | null;
     photo_thumb_url: string | null;
     created_at: string;
   } | null;
@@ -251,4 +254,42 @@ export interface Game {
 
 export interface GameDetail extends Game {
   moves: GameMove[];
+}
+
+export type MilestoneKind = 'past' | 'upcoming' | 'recurring_annual';
+
+export interface Milestone {
+  id: string;
+  title: string;
+  description: string | null;
+  event_date: string;
+  kind: MilestoneKind;
+  days_count: number;
+  counter_label: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PlaceCategory = 'restaurante' | 'cafe' | 'parque' | 'viagem' | 'outro';
+export type PlaceStatus = 'quero_ir' | 'fomos';
+
+export interface Place {
+  id: string;
+  name: string;
+  category: PlaceCategory;
+  location_text: string | null;
+  status: PlaceStatus;
+  visit_date: string | null;
+  photo_upload_id: string | null;
+  photo_url: string | null;
+  photo_thumb_url: string | null;
+  rating_a: number | null;
+  rating_b: number | null;
+  rating_avg: number | null;
+  notes_a: string | null;
+  notes_b: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
 }

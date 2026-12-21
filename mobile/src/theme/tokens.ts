@@ -38,25 +38,7 @@ export const LIGHT_COLORS: ColorPalette = {
   onAccent: '#FFFDFA',
 };
 
-export const DARK_COLORS: ColorPalette = {
-  bg: '#161513',
-  surface: '#201E1B',
-  surfaceMuted: '#282521',
-  border: '#302D28',
-  borderStrong: '#433F38',
-  textPrimary: '#EDE8DF',
-  textSecondary: '#A9A297',
-  textMuted: '#777168',
-  accent: '#C96F55',
-  accentSoft: '#31231F',
-  partnerA: '#6D93AD',
-  partnerB: '#D4A451',
-  danger: '#C25B52',
-  success: '#6F9679',
-  boardLight: '#3A3630',
-  boardDark: '#26231F',
-  onAccent: '#FFFDFA',
-};
+export const COLORS: ColorPalette = LIGHT_COLORS;
 
 export const FONTS = {
   serifRegular: 'Newsreader_400Regular',

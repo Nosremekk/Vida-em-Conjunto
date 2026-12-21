@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     partner_b_accent_color: str = "#C28E36"
 
     expo_push_enabled: bool = False
+    ntfy_enabled: bool = False
+    ntfy_base_url: str = ""
+    ntfy_topic: str = "diario-casal"
+    ntfy_token: str = ""
     backup_retention_days: int = Field(default=30, ge=1)
 
     @property

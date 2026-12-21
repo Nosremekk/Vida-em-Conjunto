@@ -13,7 +13,12 @@ import {
   GameTypeInfo,
   ItemStatus,
   MeResponse,
+  Milestone,
+  MilestoneKind,
   PaginatedResponse,
+  Place,
+  PlaceCategory,
+  PlaceStatus,
   Post,
   PostComment,
   PostDetail,
@@ -21,6 +26,7 @@ import {
   RetrospectivePeriod,
   RetrospectiveResponse,
   UploadResponse,
+  UserPublic,
   WidgetLatestResponse,
 } from './types';
 
@@ -200,6 +206,17 @@ class ApiClient {
 
   getMe(): Promise<MeResponse> {
     return this.request<MeResponse>('/api/v1/auth/me');
+  }
+
+  updateMe(payload: {
+    display_name?: string;
+    accent_color?: string;
+    avatar_upload_id?: string | null;
+  }): Promise<UserPublic> {
+    return this.request<UserPublic>('/api/v1/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   }
 
   // ---- Uploads ----
@@ -420,6 +437,99 @@ class ApiClient {
     return this.request<Game>(`/api/v1/games/${gameId}/resign`, {
       method: 'POST',
     });
+  }
+
+  // ---- Milestones ----
+  listMilestones(): Promise<Milestone[]> {
+    return this.request<Milestone[]>('/api/v1/milestones');
+  }
+
+  createMilestone(payload: {
+    title: string;
+    description?: string | null;
+    event_date: string;
+    kind: MilestoneKind;
+  }): Promise<Milestone> {
+    return this.request<Milestone>('/api/v1/milestones', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateMilestone(
+    milestoneId: string,
+    payload: Partial<{
+      title: string;
+      description: string | null;
+      event_date: string;
+      kind: MilestoneKind;
+    }>,
+  ): Promise<Milestone> {
+    return this.request<Milestone>(`/api/v1/milestones/${milestoneId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteMilestone(milestoneId: string): Promise<void> {
+    return this.request<void>(`/api/v1/milestones/${milestoneId}`, { method: 'DELETE' });
+  }
+
+  // ---- Places ----
+  listPlaces(params?: {
+    status?: PlaceStatus;
+    category?: PlaceCategory;
+    q?: string;
+  }): Promise<Place[]> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.category) query.set('category', params.category);
+    if (params?.q) query.set('q', params.q);
+    const qs = query.toString();
+    return this.request<Place[]>(`/api/v1/places${qs ? `?${qs}` : ''}`);
+  }
+
+  createPlace(payload: {
+    name: string;
+    category: PlaceCategory;
+    location_text?: string | null;
+    status: PlaceStatus;
+    visit_date?: string | null;
+    photo_upload_id?: string | null;
+    rating_a?: number | null;
+    rating_b?: number | null;
+    notes_a?: string | null;
+    notes_b?: string | null;
+  }): Promise<Place> {
+    return this.request<Place>('/api/v1/places', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updatePlace(
+    placeId: string,
+    payload: Partial<{
+      name: string;
+      category: PlaceCategory;
+      location_text: string | null;
+      status: PlaceStatus;
+      visit_date: string | null;
+      photo_upload_id: string | null;
+      rating_a: number | null;
+      rating_b: number | null;
+      notes_a: string | null;
+      notes_b: string | null;
+    }>,
+  ): Promise<Place> {
+    return this.request<Place>(`/api/v1/places/${placeId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deletePlace(placeId: string): Promise<void> {
+    return this.request<void>(`/api/v1/places/${placeId}`, { method: 'DELETE' });
   }
 }
 

@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from app.errors import AppError
 from app.games.base import GameEngine
+from app.games.checkers_engine import CheckersEngine
 from app.games.chess_engine import ChessEngine
+from app.games.connect4_engine import Connect4Engine
+from app.games.quiz_engine import QuizEngine
+from app.games.tictactoe_engine import TicTacToeEngine
 
 GAME_ENGINES: dict[str, GameEngine] = {}
 
@@ -27,5 +31,9 @@ def list_engines() -> list[GameEngine]:
     return [GAME_ENGINES[k] for k in sorted(GAME_ENGINES.keys())]
 
 
-# Registra o 1º motor oficial
+# Motores oficiais registrados
 register_engine(ChessEngine())
+register_engine(TicTacToeEngine())
+register_engine(Connect4Engine())
+register_engine(CheckersEngine())
+register_engine(QuizEngine())

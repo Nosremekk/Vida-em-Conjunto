@@ -6,12 +6,13 @@ Aplicativo e site privado **self-hosted** para casais (exatamente 2 usuários), 
 
 ## Módulos
 
-- **Autenticação & Casal:** 2 usuários fixos (`partner_a` e `partner_b`) criados no bootstrap inicial via `.env`, com Argon2id, JWT e rotação de refresh token.
-- **Estante, Coleções Dinâmicas & Planejador:** coleções padrão (Filmes, Séries, Livros, Álbuns) e categorias livres criadas pelo casal (ex.: *Melhores piadas do mês*, *Lugares que fomos*), notas individuais, média, divergência e resenhas separadas.
-- **Diário, Recados & Widgets:** feed fotográfico, recados curtos com envio para o widget nativo Android (`react-native-android-widget`), comentários e atualizações em tempo real via WebSocket.
+- **Autenticação e Perfil:** 2 usuários fixos (`partner_a` e `partner_b`) criados no bootstrap inicial via `.env`, com Argon2id, JWT, rotação de refresh token, edição de nome exibido e foto de avatar.
+- **Estante, Coleções Dinâmicas, Planejador e Sorteador:** coleções padrão (Filmes, Séries, Livros, Álbuns) e categorias livres criadas pelo casal, notas individuais, média, divergência, resenhas separadas e botão **Sortear** para itens planejados.
+- **Caderno de Lugares e Datas/Marcos:** registro de restaurantes, cafés, parques e viagens (`Quero ir` / `Fomos`) com notas individuais e contadores de dias em fonte monoespaçada para marcos passados, futuros e anuais.
+- **Diário, Recados e Widgets:** feed fotográfico, recados curtos com envio para o widget nativo Android (`react-native-android-widget`), comentários, WebSocket em tempo real e notificações discretas opcionais via `ntfy` self-hosted.
 - **Cápsula do Tempo:** cartas e fotos lacradas até uma data futura (`release_at`), com mascaramento estrito no backend (`v_time_capsules_public` + bloqueio `403` no endpoint de uploads).
 - **Retrospectivas:** agregações SQL sob demanda por período (`semanal`, `mensal`, `semestral`, `anual` ou intervalo customizado).
-- **Joguinhos Plugáveis:** arquitetura baseada em `GameEngine` e `GAME_ENGINES`, tendo **Xadrez** (`python-chess`, `FEN`/`PGN`, ao vivo via WebSocket ou assíncrono) como primeiro motor registrado.
+- **Joguinhos Plugáveis:** arquitetura baseada em `GameEngine` e `GAME_ENGINES` com 5 jogos integrados: **Xadrez**, **Jogo da Velha**, **Ligar 4**, **Dama** e **Quiz do Casal**.
 
 ---
 
@@ -83,15 +84,35 @@ npx expo export --platform web
 
 O bundle gerado em `mobile/dist/` pode ser servido diretamente pelo Caddy.
 
-4. **APK Android com widget nativo:**
+4. **APK Android com widget nativo (`mobile/eas.json` já configurado):**
 
 ```bash
-# Via EAS Build:
-npx eas build --platform android --profile preview
+cd mobile
+# Defina a URL da sua VPS/Tailscale antes do build:
+EXPO_PUBLIC_API_URL=https://SEU-HOST-TAILSCALE/diario npx eas-cli build --platform android --profile preview
 
-# Ou build local após prebuild nativo:
-npx expo prebuild --platform android
+# Ou build local (requer Android SDK + JDK 17):
+EXPO_PUBLIC_API_URL=https://SEU-HOST-TAILSCALE/diario npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
+```
+
+---
+
+## Notificações Discretas via `ntfy` (Opcional / Self-Hosted)
+
+O `compose.yaml` inclui um serviço opcional `ntfy` sob o perfil `ntfy` (`mem_limit: 64m`, escutando em `127.0.0.1:2586`), sem depender de Firebase ou serviços externos:
+
+```bash
+docker compose --profile ntfy up -d
+```
+
+Para ativar na API, defina no `.env`:
+
+```env
+NTFY_ENABLED=true
+NTFY_BASE_URL=http://ntfy:80
+NTFY_TOPIC=diario-casal
+NTFY_TOKEN=
 ```
 
 ---

@@ -7,6 +7,7 @@ const WIDGET_CACHE_KEY = 'diario_widget_latest_cache';
 export interface WidgetViewModel {
   hasContent: boolean;
   authorName: string;
+  authorInitial: string;
   authorAccent: string;
   body: string;
   updatedLabel: string;
@@ -32,6 +33,7 @@ function mapResponseToViewModel(
     return {
       hasContent: false,
       authorName: 'DIÁRIO',
+      authorInitial: 'D',
       authorAccent: '#B85D43',
       body: 'Nenhum recado fixado na tela inicial ainda.',
       updatedLabel: isOfflineCache ? 'OFFLINE' : 'SEM REGISTROS',
@@ -42,6 +44,7 @@ function mapResponseToViewModel(
   return {
     hasContent: true,
     authorName: data.post.author_display_name.toUpperCase(),
+    authorInitial: (data.post.author_display_name.trim()[0] || 'D').toUpperCase(),
     authorAccent:
       data.post.author_role === 'partner_a' ? '#4A6B82' : '#C28E36',
     body: data.post.body,
@@ -57,6 +60,7 @@ export async function fetchWidgetDataWithFallback(): Promise<WidgetViewModel> {
       return {
         hasContent: false,
         authorName: 'DIÁRIO',
+        authorInitial: 'D',
         authorAccent: '#B85D43',
         body: 'Abra o aplicativo para iniciar sessão.',
         updatedLabel: 'DESCONECTADO',
@@ -80,6 +84,7 @@ export async function fetchWidgetDataWithFallback(): Promise<WidgetViewModel> {
     return {
       hasContent: false,
       authorName: 'DIÁRIO',
+      authorInitial: 'D',
       authorAccent: '#B85D43',
       body: 'Sem conexão com o servidor privado.',
       updatedLabel: 'OFFLINE',

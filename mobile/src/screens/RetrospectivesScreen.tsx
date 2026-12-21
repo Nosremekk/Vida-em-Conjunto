@@ -58,7 +58,7 @@ export function RetrospectivesScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, letterSpacing: 1.2 }]}>
-        EDIÇÕES & ÍNDICES DO CASAL
+        EDIÇÕES E ÍNDICES DO CASAL
       </Text>
       <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary, marginTop: 4 }]}>
         Retrospectivas

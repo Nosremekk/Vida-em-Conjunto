@@ -6,11 +6,14 @@ Este documento define a **identidade visual obrigatória** do aplicativo (Androi
 
 ## 1. Tokens de Cor
 
-### Tema Claro (padrão)
+### Tema Claro Único (Papel & Tinta)
+
+O aplicativo adota **exclusivamente o tema claro Papel & Tinta** (sem modo escuro nem alternador de tema), preservando a consistência visual de papel impresso em todas as telas e widgets.
+
 | Token | Hex | Uso |
 |---|---|---|
 | `bg` | `#F7F4EE` | Fundo global (papel quente) |
-| `surface` | `#FFFDFA` | Cards, fichas catalográficas, modais e widgets claros |
+| `surface` | `#FFFDFA` | Cards, fichas catalográficas, modais e widgets |
 | `surfaceMuted` | `#EFEAE0` | Cabeçalhos de tabela, tags discretas, fundo de inputs |
 | `border` | `#E2DBD0` | Bordas finas `1px` e divisórias horizontais |
 | `borderStrong` | `#CFC5B6` | Estado focado/ativo de inputs e abas |
@@ -23,24 +26,6 @@ Este documento define a **identidade visual obrigatória** do aplicativo (Androi
 | `partnerB` | `#C28E36` | Identificação do Parceiro B (ocre) |
 | `danger` | `#9E3E37` | Ações destrutivas e erros |
 | `success` | `#4B6B54` | Confirmações discretas (verde-musgo sóbrio) |
-
-### Tema Escuro (opcional)
-| Token | Hex | Uso |
-|---|---|---|
-| `bg` | `#161513` | Fundo global (carvão quente) |
-| `surface` | `#201E1B` | Cards, fichas e modais |
-| `surfaceMuted` | `#282521` | Inputs, tags e cabeçalhos sutis |
-| `border` | `#302D28` | Bordas finas `1px` |
-| `borderStrong` | `#433F38` | Estado focado/ativo |
-| `textPrimary` | `#EDE8DF` | Texto principal |
-| `textSecondary` | `#A9A297` | Metadados e legendas |
-| `textMuted` | `#777168` | Placeholders |
-| `accent` | `#C96F55` | Terracota suavizado para contraste no escuro |
-| `accentSoft` | `#31231F` | Fundo sutil de destaque |
-| `partnerA` | `#6D93AD` | Parceiro A ajustado para contraste AA |
-| `partnerB` | `#D4A451` | Parceiro B ajustado para contraste AA |
-| `danger` | `#C25B52` | Erros / destrutivo |
-| `success` | `#6F9679` | Sucesso |
 
 ---
 
@@ -111,7 +96,7 @@ Três famílias tipográficas com papéis estritos:
 - Histórico de lances exibido em duas colunas `mono` (`1. e4 e5`).
 
 ### 4.6 Widgets de Tela Inicial (Android & futuro iOS)
-- Fundo `surface` (`#FFFDFA` claro / `#201E1B` escuro) com borda `1px solid border` e raio `8px`.
+- Fundo `surface` (`#FFFDFA`) ou `bg` (`#F7F4EE`) com borda `1px solid border` e raio `6px`.
 - Cabeçalho mínimo: nome do autor + barra fina colorida (`partnerA`/`partnerB`) + horário relativo em `monoSmall` + ícone discreto `RefreshCw` (`strokeWidth={1.5}`).
 - Widget de **recado**: exibe até 3–4 linhas em `Serif`.
 - Widget de **foto**: foto preenchendo a moldura com legenda curta e data em `monoSmall` no rodapé opaco de papel.

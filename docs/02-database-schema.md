@@ -326,6 +326,56 @@ CREATE TABLE IF NOT EXISTS game_moves (
 );
 
 CREATE INDEX IF NOT EXISTS idx_game_moves_game ON game_moves(game_id, move_number ASC);
+
+-- =====================================================================
+-- 11. Datas e Marcos + Caderno de Lugares (Migração 003)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS milestones (
+    id           TEXT PRIMARY KEY,
+    title        TEXT NOT NULL,
+    description  TEXT,
+    event_date   TEXT NOT NULL, -- YYYY-MM-DD
+    kind         TEXT NOT NULL CHECK (kind IN ('past', 'upcoming', 'recurring_annual')),
+    created_by   TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_milestones_event_date ON milestones(event_date ASC);
+
+CREATE TABLE IF NOT EXISTS places (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    category         TEXT NOT NULL CHECK (
+        category IN ('restaurante', 'cafe', 'parque', 'viagem', 'outro')
+    ),
+    location_text    TEXT,
+    status           TEXT NOT NULL DEFAULT 'quero_ir' CHECK (status IN ('quero_ir', 'fomos')),
+    visit_date       TEXT, -- YYYY-MM-DD
+    photo_upload_id  TEXT REFERENCES uploads(id) ON DELETE SET NULL,
+    rating_a         REAL CHECK (rating_a IS NULL OR (rating_a >= 0.0 AND rating_a <= 10.0)),
+    rating_b         REAL CHECK (rating_b IS NULL OR (rating_b >= 0.0 AND rating_b <= 10.0)),
+    notes_a          TEXT,
+    notes_b          TEXT,
+    created_by       TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_places_status ON places(status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_places_category ON places(category);
+
+CREATE VIEW IF NOT EXISTS v_place_stats AS
+SELECT
+    p.*,
+    CASE
+        WHEN p.rating_a IS NOT NULL AND p.rating_b IS NOT NULL
+            THEN ROUND((p.rating_a + p.rating_b) / 2.0, 2)
+        WHEN p.rating_a IS NOT NULL THEN p.rating_a
+        WHEN p.rating_b IS NOT NULL THEN p.rating_b
+        ELSE NULL
+    END AS rating_avg
+FROM places p;
 ```
 
 ---

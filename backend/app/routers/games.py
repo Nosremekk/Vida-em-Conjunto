@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from app.dependencies import CurrentUserDep, DbDep, WsManagerDep
+from app.dependencies import CurrentUserDep, DbDep, NtfyServiceDep, WsManagerDep
 from app.schemas.games import (
     GameCreateRequest,
     GameDetailResponse,
@@ -81,6 +81,7 @@ async def submit_move(
     current_user: CurrentUserDep,
     conn: DbDep,
     ws_manager: WsManagerDep,
+    ntfy_service: NtfyServiceDep,
 ) -> GameResponse:
     game, move = games_service.apply_move(
         conn,
@@ -111,6 +112,11 @@ async def submit_move(
                 "termination_reason": game.termination_reason,
             },
         )
+    else:
+        await ntfy_service.notify(
+            title=f"Sua vez em {game.game_type}",
+            message=f"{current_user['display_name']} fez um lance.",
+        )
     return game
 
 
@@ -120,6 +126,7 @@ async def resign_game(
     current_user: CurrentUserDep,
     conn: DbDep,
     ws_manager: WsManagerDep,
+    ntfy_service: NtfyServiceDep,
 ) -> GameResponse:
     game = games_service.resign_game(conn, game_id=game_id, current_user=current_user)
     await ws_manager.broadcast(

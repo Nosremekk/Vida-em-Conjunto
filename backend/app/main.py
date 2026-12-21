@@ -17,12 +17,15 @@ from app.routers import capsules as capsules_router
 from app.routers import collections as collections_router
 from app.routers import games as games_router
 from app.routers import health as health_router
+from app.routers import milestones as milestones_router
+from app.routers import places as places_router
 from app.routers import posts as posts_router
 from app.routers import retrospectives as retrospectives_router
 from app.routers import uploads as uploads_router
 from app.routers import ws as ws_router
 from app.services.auth import bootstrap_couple_users
 from app.services.collections import seed_default_collections
+from app.services.ntfy import NtfyService
 from app.services.push import PushNotificationService
 from app.ws_manager import ConnectionManager
 
@@ -51,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = app_settings
     app.state.ws_manager = ConnectionManager()
     app.state.push_service = PushNotificationService(app_settings)
+    app.state.ntfy_service = NtfyService(app_settings)
 
     app.add_middleware(
         CORSMiddleware,
@@ -95,6 +99,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(posts_router.router)
     app.include_router(capsules_router.router)
     app.include_router(retrospectives_router.router)
+    app.include_router(milestones_router.router)
+    app.include_router(places_router.router)
     app.include_router(games_router.router)
     app.include_router(ws_router.router)
     return app

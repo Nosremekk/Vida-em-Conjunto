@@ -12,6 +12,7 @@ import {
 
 import { useTheme } from '../theme/ThemeContext';
 import { RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { AuthImage } from './AuthImage';
 
 export function EditorialCard({
   children,
@@ -218,6 +219,71 @@ export function ErrorBanner({ message }: { message: string | null }) {
       ]}
     >
       <Text style={[TYPOGRAPHY.bodyUi, { color: colors.danger }]}>{message}</Text>
+    </View>
+  );
+}
+
+export function StatusBanner({ message }: { message: string | null }) {
+  const { colors } = useTheme();
+  if (!message) return null;
+  return (
+    <View
+      style={[
+        styles.errorBanner,
+        { borderColor: colors.success, backgroundColor: colors.surface },
+      ]}
+    >
+      <Text style={[TYPOGRAPHY.bodyUi, { color: colors.success }]}>{message}</Text>
+    </View>
+  );
+}
+
+export function AvatarBadge({
+  name,
+  avatarUrl,
+  accentColor,
+  size = 28,
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  accentColor: string;
+  size?: number;
+}) {
+  const { colors } = useTheme();
+  const initial = (name.trim()[0] || '?').toUpperCase();
+  const radius = size / 2;
+
+  if (avatarUrl) {
+    return (
+      <AuthImage
+        path={avatarUrl}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          borderWidth: 1,
+          borderColor: accentColor,
+        }}
+      />
+    );
+  }
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        borderWidth: 1,
+        borderColor: accentColor,
+        backgroundColor: colors.surfaceMuted,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={[TYPOGRAPHY.monoSmall, { color: accentColor, fontSize: Math.max(10, size * 0.42) }]}>
+        {initial}
+      </Text>
     </View>
   );
 }

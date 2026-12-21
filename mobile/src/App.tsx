@@ -57,7 +57,7 @@ import { PlacesScreen } from './screens/PlacesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { RetrospectivesScreen } from './screens/RetrospectivesScreen';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
-import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
+import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
 
 type TabKey =
   | 'feed'
@@ -485,14 +485,11 @@ const styles = StyleSheet.create({
   },
   bodyWrapper: {
     flex: 1,
-    paddingHorizontal: SPACING.screen,
-    paddingTop: SPACING.lg,
+    width: '100%',
   },
   content: {
     flex: 1,
     width: '100%',
-    maxWidth: MAX_CONTENT_WIDTH,
-    alignSelf: 'center',
   },
   tabBar: {
     borderTopWidth: 1,

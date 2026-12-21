@@ -21,7 +21,7 @@ import {
   HairlineDivider,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 
 export function ChecklistScreen() {
@@ -261,7 +261,6 @@ export function ChecklistScreen() {
         <EmptyState
           icon={<CheckSquare size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="Lista vazia."
-          subtitle="Anote compras, tarefas da casa ou combinados rápidos."
         />
       ) : (
         <EditorialCard>
@@ -297,6 +296,11 @@ export function ChecklistScreen() {
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH + SPACING.screen * 2,
+    alignSelf: 'center',
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   offlineBar: {

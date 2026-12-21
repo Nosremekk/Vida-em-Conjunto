@@ -18,7 +18,7 @@ import {
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatRating } from '../utils/format';
 
@@ -343,7 +343,6 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
         <EmptyState
           icon={<MapPin size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="Nenhum lugar anotado."
-          subtitle="Registre cafés, restaurantes ou destinos de viagem."
         />
       ) : (
         places.map((p) => (
@@ -451,6 +450,11 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH + SPACING.screen * 2,
+    alignSelf: 'center',
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   row: {

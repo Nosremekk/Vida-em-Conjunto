@@ -51,7 +51,7 @@ import {
 } from '../components/EditorialPrimitives';
 import { encodeSketchToPngDataUri, SketchPad, SketchStroke } from '../components/SketchPad';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateTime } from '../utils/format';
 
@@ -318,7 +318,11 @@ export function FeedScreen({
           {onThisDay[0].photo_url ? (
             <AuthImage
               path={onThisDay[0].photo_url}
-              style={[styles.postPhoto, { borderColor: colors.border }]}
+              resizeMode="contain"
+              style={[
+                styles.postPhoto,
+                { borderColor: colors.border, backgroundColor: colors.surface },
+              ]}
             />
           ) : null}
           <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 6 }]}>
@@ -539,7 +543,6 @@ export function FeedScreen({
         <EmptyState
           icon={<Feather size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="O caderno ainda está em branco."
-          subtitle="Registre uma foto ou um recado rápido acima."
         />
       ) : (
         posts.map((post) => {
@@ -572,7 +575,11 @@ export function FeedScreen({
               {post.photo_url ? (
                 <AuthImage
                   path={post.photo_url}
-                  style={[styles.postPhoto, { borderColor: colors.border }]}
+                  resizeMode="contain"
+                  style={[
+                    styles.postPhoto,
+                    { borderColor: colors.border, backgroundColor: colors.surface },
+                  ]}
                 />
               ) : null}
 
@@ -597,7 +604,7 @@ export function FeedScreen({
                     />
                   </View>
                 </View>
-              ) : (
+              ) : post.photo_url && post.body.trim() === 'Rabisco' ? null : (
                 <View
                   style={
                     post.kind === 'note'
@@ -708,6 +715,11 @@ export function FeedScreen({
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH + SPACING.screen * 2,
+    alignSelf: 'center',
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   row: {
@@ -733,7 +745,7 @@ const styles = StyleSheet.create({
   },
   postPhoto: {
     width: '100%',
-    height: 260,
+    aspectRatio: 480 / 264,
     borderWidth: 1,
     borderRadius: RADII.image,
     marginTop: SPACING.md,

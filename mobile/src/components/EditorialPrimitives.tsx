@@ -187,7 +187,7 @@ export function EmptyState({
 }: {
   icon: React.ReactNode;
   title: string;
-  subtitle: string;
+  subtitle?: string;
 }) {
   const { colors } = useTheme();
   return (
@@ -196,14 +196,16 @@ export function EmptyState({
       <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary, textAlign: 'center' }]}>
         {title}
       </Text>
-      <Text
-        style={[
-          TYPOGRAPHY.bodyUi,
-          { color: colors.textSecondary, textAlign: 'center', marginTop: SPACING.xs },
-        ]}
-      >
-        {subtitle}
-      </Text>
+      {subtitle ? (
+        <Text
+          style={[
+            TYPOGRAPHY.bodyUi,
+            { color: colors.textSecondary, textAlign: 'center', marginTop: SPACING.xs },
+          ]}
+        >
+          {subtitle}
+        </Text>
+      ) : null}
     </View>
   );
 }

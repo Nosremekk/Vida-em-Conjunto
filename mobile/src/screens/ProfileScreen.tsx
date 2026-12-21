@@ -16,7 +16,7 @@ import {
   StatusBanner,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, SPACING, TYPOGRAPHY } from '../theme/tokens';
 
 export function ProfileScreen({
   currentUser,
@@ -197,6 +197,11 @@ export function ProfileScreen({
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH + SPACING.screen * 2,
+    alignSelf: 'center',
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   avatarRow: {

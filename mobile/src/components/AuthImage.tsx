@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, ImageStyle, Platform, StyleProp, View } from 'react-native';
+import { Image, ImageResizeMode, ImageStyle, Platform, StyleProp, View } from 'react-native';
 
 import { api } from '../api/client';
 import { useTheme } from '../theme/ThemeContext';
@@ -8,9 +8,11 @@ import { RADII } from '../theme/tokens';
 export function AuthImage({
   path,
   style,
+  resizeMode = 'cover',
 }: {
   path: string;
   style?: StyleProp<ImageStyle>;
+  resizeMode?: ImageResizeMode;
 }) {
   const { colors } = useTheme();
   const [webBlobUrl, setWebBlobUrl] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function AuthImage({
         />
       );
     }
-    return <Image source={{ uri: webBlobUrl }} style={style} resizeMode="cover" />;
+    return <Image source={{ uri: webBlobUrl }} style={style} resizeMode={resizeMode} />;
   }
 
   return (
@@ -62,7 +64,7 @@ export function AuthImage({
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       }}
       style={style}
-      resizeMode="cover"
+      resizeMode={resizeMode}
     />
   );
 }

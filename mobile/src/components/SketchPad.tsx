@@ -13,6 +13,15 @@ export interface SketchStroke {
 
 const INK_COLOR = '#1F1E1C';
 const ACCENT_COLOR = '#B85D43';
+const BLUE_COLOR = '#4A6B82';
+const PURPLE_COLOR = '#6B4E8A';
+
+const PALETTE: { color: string; label: string }[] = [
+  { color: INK_COLOR, label: 'TINTA' },
+  { color: ACCENT_COLOR, label: 'TERRACOTA' },
+  { color: BLUE_COLOR, label: 'AZUL' },
+  { color: PURPLE_COLOR, label: 'ROXO' },
+];
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -263,33 +272,27 @@ export function SketchPad({
     <View style={styles.wrapper}>
       <View style={styles.toolbar}>
         <View style={styles.colorGroup}>
-          <Pressable
-            onPress={() => setPenColor(INK_COLOR)}
-            style={[
-              styles.colorBtn,
-              {
-                borderColor: penColor === INK_COLOR ? colors.textPrimary : colors.border,
-                backgroundColor: penColor === INK_COLOR ? colors.surfaceMuted : colors.surface,
-              },
-            ]}
-          >
-            <View style={[styles.swatch, { backgroundColor: INK_COLOR }]} />
-            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>TINTA</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setPenColor(ACCENT_COLOR)}
-            style={[
-              styles.colorBtn,
-              {
-                borderColor: penColor === ACCENT_COLOR ? colors.accent : colors.border,
-                backgroundColor: penColor === ACCENT_COLOR ? colors.accentSoft : colors.surface,
-              },
-            ]}
-          >
-            <View style={[styles.swatch, { backgroundColor: ACCENT_COLOR }]} />
-            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>TERRACOTA</Text>
-          </Pressable>
+          {PALETTE.map((item) => {
+            const active = penColor === item.color;
+            return (
+              <Pressable
+                key={item.color}
+                onPress={() => setPenColor(item.color)}
+                style={[
+                  styles.colorBtn,
+                  {
+                    borderColor: active ? item.color : colors.border,
+                    backgroundColor: active ? colors.surfaceMuted : colors.surface,
+                  },
+                ]}
+              >
+                <View style={[styles.swatch, { backgroundColor: item.color }]} />
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <Pressable
@@ -337,9 +340,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: SPACING.sm,
     gap: SPACING.sm,
+    flexWrap: 'wrap',
   },
   colorGroup: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: SPACING.xs,
   },
   colorBtn: {

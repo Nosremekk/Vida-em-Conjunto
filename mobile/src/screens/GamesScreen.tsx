@@ -23,7 +23,7 @@ import { SudokuBoard } from '../components/games/SudokuBoard';
 import { TermoBoard } from '../components/games/TermoBoard';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateBr } from '../utils/format';
 
@@ -653,7 +653,6 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         <EmptyState
           icon={<Gamepad2 size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="Nenhuma partida iniciada."
-          subtitle="Escolha um jogo acima para começar."
         />
       ) : (
         <>
@@ -743,6 +742,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH + SPACING.screen * 2,
+    alignSelf: 'center',
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   row: {

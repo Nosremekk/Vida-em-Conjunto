@@ -17,7 +17,7 @@ import {
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { formatCountdown, formatShortDate, parseBrDateToIso } from '../utils/format';
 
 export function CapsulesScreen() {
@@ -197,7 +197,6 @@ export function CapsulesScreen() {
           <EmptyState
             icon={<Lock size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
             title="Nenhuma cápsula lacrada."
-            subtitle="Guarde uma mensagem ou fotografia para ser aberta em uma data futura."
           />
         ) : (
           capsules.map((cap) => (
@@ -283,6 +282,11 @@ export function CapsulesScreen() {
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH + SPACING.screen * 2,
+    alignSelf: 'center',
+    paddingHorizontal: SPACING.screen,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   row: {

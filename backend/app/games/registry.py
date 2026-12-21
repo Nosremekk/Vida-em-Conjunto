@@ -5,6 +5,7 @@ from app.games.base import GameEngine
 from app.games.checkers_engine import CheckersEngine
 from app.games.chess_engine import ChessEngine
 from app.games.quiz_engine import QuizEngine
+from app.games.sudoku_engine import SudokuEngine
 from app.games.tictactoe_engine import TicTacToeEngine
 
 GAME_ENGINES: dict[str, GameEngine] = {}
@@ -35,3 +36,4 @@ register_engine(ChessEngine())
 register_engine(TicTacToeEngine())
 register_engine(CheckersEngine())
 register_engine(QuizEngine())
+register_engine(SudokuEngine())

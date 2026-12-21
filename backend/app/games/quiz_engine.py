@@ -12,7 +12,7 @@ def _normalize(text: str) -> str:
 
 class QuizEngine(GameEngine):
     game_type = "quiz"
-    display_name = "Quiz do Casal"
+    display_name = "Quiz"
     description = (
         "Perguntas personalizadas com resposta secreta revelada apenas após o parceiro responder."
     )

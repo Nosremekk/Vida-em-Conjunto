@@ -154,13 +154,95 @@ def test_places_crud_filters_and_partner_403(
     assert filtered.json()[0]["id"] == place_id
 
 
-def test_all_four_game_types_registered(
+def test_all_five_game_types_registered_and_quiz_renamed(
     client: TestClient,
     headers_a: dict[str, str],
 ) -> None:
-    types = {t["game_type"] for t in client.get("/api/v1/games/types", headers=headers_a).json()}
-    assert {"chess", "tictactoe", "checkers", "quiz"}.issubset(types)
-    assert "connect4" not in types
+    types_list = client.get("/api/v1/games/types", headers=headers_a).json()
+    by_type = {t["game_type"]: t["display_name"] for t in types_list}
+    assert {"chess", "tictactoe", "checkers", "quiz", "sudoku"}.issubset(by_type.keys())
+    assert "connect4" not in by_type
+    assert by_type["quiz"] == "Quiz"
+    assert by_type["sudoku"] == "Sudoku"
+
+
+def test_sudoku_cooperative_validation_and_completion(
+    client: TestClient,
+    test_settings: Settings,
+    headers_a: dict[str, str],
+    headers_b: dict[str, str],
+) -> None:
+    import json
+
+    from app.db import get_db_connection
+
+    g = client.post(
+        "/api/v1/games",
+        headers=headers_a,
+        json={"game_type": "sudoku", "mode": "live", "config": {"difficulty": "facil"}},
+    )
+    assert g.status_code == 201
+    game_data = g.json()
+    gid = game_data["id"]
+
+    # Solução nunca deve vazar no estado público
+    assert "solution" not in game_data["state"]
+    initial = game_data["state"]["initial_board"]
+
+    # Tentar sobrescrever pista inicial -> 400 ILLEGAL_MOVE
+    fixed_pos = next((r, c) for r in range(9) for c in range(9) if initial[r][c] != 0)
+    bad = client.post(
+        f"/api/v1/games/{gid}/moves",
+        headers=headers_a,
+        json={"move": {"row": fixed_pos[0], "col": fixed_pos[1], "value": 9}},
+    )
+    assert bad.status_code == 400
+    assert bad.json()["error"]["code"] == "ILLEGAL_MOVE"
+
+    # Recupera solução direto do banco apenas no teste para validar preenchimento e conclusão
+    with get_db_connection(test_settings.db_path) as conn:
+        raw_state = json.loads(
+            conn.execute("SELECT state_json FROM games WHERE id = ?", (gid,)).fetchone()[0]
+        )
+    solution = raw_state["solution"]
+    empties = [(r, c) for r in range(9) for c in range(9) if initial[r][c] == 0]
+    assert len(empties) > 0
+
+    # Testa preenchimento errado (incrementa mistakes) e depois apagar (value=0)
+    r0, c0 = empties[0]
+    wrong_val = 1 if solution[r0][c0] != 1 else 2
+    wrong_resp = client.post(
+        f"/api/v1/games/{gid}/moves",
+        headers=headers_a,
+        json={"move": {"row": r0, "col": c0, "value": wrong_val}},
+    )
+    assert wrong_resp.status_code == 200
+    assert wrong_resp.json()["state"]["mistakes"] == 1
+
+    erase_resp = client.post(
+        f"/api/v1/games/{gid}/moves",
+        headers=headers_b,
+        json={"move": {"row": r0, "col": c0, "value": 0}},
+    )
+    assert erase_resp.status_code == 200
+    assert erase_resp.json()["state"]["current_board"][r0][c0] == 0
+
+    # Ambos os parceiros preenchem cooperativamente até concluir
+    last = None
+    for idx, (r, c) in enumerate(empties):
+        hdrs = headers_a if idx % 2 == 0 else headers_b
+        resp = client.post(
+            f"/api/v1/games/{gid}/moves",
+            headers=hdrs,
+            json={"move": {"row": r, "col": c, "value": solution[r][c]}},
+        )
+        assert resp.status_code == 200
+        last = resp.json()
+
+    assert last is not None
+    assert last["status"] == "finished"
+    assert last["termination_reason"] == "sudoku_solved"
+    assert last["state"]["filled_count"] == 81
 
 
 def test_tictactoe_win_flow(

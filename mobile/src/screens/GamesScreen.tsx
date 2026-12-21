@@ -16,6 +16,7 @@ import {
 } from '../components/EditorialPrimitives';
 import { CheckersBoard } from '../components/games/CheckersBoard';
 import { QuizGameView } from '../components/games/QuizGameView';
+import { SudokuBoard } from '../components/games/SudokuBoard';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
@@ -24,10 +25,11 @@ const GAME_LABELS: Record<string, string> = {
   chess: 'Xadrez',
   tictactoe: 'Jogo da Velha',
   checkers: 'Dama',
-  quiz: 'Quiz do Casal',
+  quiz: 'Quiz',
+  sudoku: 'Sudoku',
 };
 
-const ALLOWED_GAME_TYPES = new Set(['chess', 'tictactoe', 'checkers', 'quiz']);
+const ALLOWED_GAME_TYPES = new Set(['chess', 'tictactoe', 'checkers', 'quiz', 'sudoku']);
 
 const STATUS_LABELS: Record<Game['status'], string> = {
   active: 'Em andamento',
@@ -47,6 +49,7 @@ const REASON_LABELS: Record<string, string> = {
   three_in_a_row: 'Encerrada',
   no_legal_moves: 'Sem lances',
   target_score_reached: 'Encerrada',
+  sudoku_solved: 'Resolvido',
   draw: 'Empate',
 };
 
@@ -114,6 +117,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       checkers: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       tictactoe: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       quiz: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      sudoku: { total: 0, winsA: 0, winsB: 0, draws: 0 },
     };
 
     for (const g of games) {
@@ -257,6 +261,31 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
+    if (activeGame.game_type === 'sudoku') {
+      const initialBoard = (activeGame.state.initial_board as number[][] | undefined) ?? [];
+      const currentBoard = (activeGame.state.current_board as number[][] | undefined) ?? [];
+      const cellAuthors =
+        (activeGame.state.cell_authors as Record<string, string> | undefined) ?? {};
+      const conflicts = (activeGame.state.conflicts as number[][] | undefined) ?? [];
+      const filledCount = Number(activeGame.state.filled_count ?? 0);
+      const mistakes = Number(activeGame.state.mistakes ?? 0);
+
+      return (
+        <SudokuBoard
+          initialBoard={initialBoard}
+          currentBoard={currentBoard}
+          cellAuthors={cellAuthors}
+          conflicts={conflicts}
+          partnerAId={partnerA?.id}
+          partnerBId={partnerB?.id}
+          filledCount={filledCount}
+          mistakes={mistakes}
+          canMove={activeGame.status === 'active'}
+          onSetCell={(row, col, value) => void handleSubmitMove({ row, col, value })}
+        />
+      );
+    }
+
     return null;
   };
 
@@ -279,9 +308,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               <TagBadge
                 label={
                   activeGame.status === 'active'
-                    ? activeGame.turn_user_id === currentUser.id
-                      ? 'Sua vez'
-                      : 'Aguardando parceiro'
+                    ? activeGame.game_type === 'sudoku'
+                      ? 'Cooperativo'
+                      : activeGame.turn_user_id === currentUser.id
+                        ? 'Sua vez'
+                        : 'Aguardando parceiro'
                     : (activeGame.termination_reason &&
                         REASON_LABELS[activeGame.termination_reason]) ||
                       STATUS_LABELS[activeGame.status]
@@ -348,7 +379,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         </View>
 
         <View style={{ marginTop: SPACING.md }}>
-          {(['chess', 'checkers', 'tictactoe', 'quiz'] as const).map((typeKey) => {
+          {(['chess', 'checkers', 'tictactoe', 'quiz', 'sudoku'] as const).map((typeKey) => {
             const b = stats.byType[typeKey];
             return (
               <View
@@ -359,7 +390,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                   {GAME_LABELS[typeKey]}
                 </Text>
                 <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
-                  {b.winsA} – {b.draws} – {b.winsB}
+                  {typeKey === 'sudoku'
+                    ? `${b.total} resolvido${b.total === 1 ? '' : 's'}`
+                    : `${b.winsA} – ${b.draws} – ${b.winsB}`}
                 </Text>
               </View>
             );
@@ -395,9 +428,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           const isMyTurn = g.status === 'active' && g.turn_user_id === currentUser.id;
           const statusLabel =
             g.status === 'active'
-              ? isMyTurn
-                ? 'Sua vez'
-                : 'Vez do parceiro'
+              ? g.game_type === 'sudoku'
+                ? 'Cooperativo'
+                : isMyTurn
+                  ? 'Sua vez'
+                  : 'Vez do parceiro'
               : STATUS_LABELS[g.status];
           return (
             <Pressable

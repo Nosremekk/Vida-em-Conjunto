@@ -1,0 +1,38 @@
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+
+# Dados persistentes e bancos SQLite
+/data/
+data/
+*.db
+*.db-wal
+*.db-shm
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Frontend / Node / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+
+# Sistema / IDEs
+.DS_Store
+Thumbs.db
+*.swp

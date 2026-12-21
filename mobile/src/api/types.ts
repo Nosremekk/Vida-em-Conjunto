@@ -1,0 +1,254 @@
+export type PartnerRole = 'partner_a' | 'partner_b';
+
+export interface UserPublic {
+  id: string;
+  role: PartnerRole;
+  username: string;
+  display_name: string;
+  accent_color: string;
+  avatar_url: string | null;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: 'bearer';
+  expires_in: number;
+  user: UserPublic;
+}
+
+export interface MeResponse {
+  user: UserPublic;
+  partner: UserPublic | null;
+}
+
+export interface UploadResponse {
+  id: string;
+  kind: 'avatar' | 'cover' | 'post' | 'capsule';
+  mime_type: string;
+  width: number;
+  height: number;
+  size_bytes: number;
+  url: string;
+  thumb_url: string | null;
+}
+
+export type CollectionKind =
+  | 'movie'
+  | 'series'
+  | 'book'
+  | 'album'
+  | 'music'
+  | 'place'
+  | 'quote'
+  | 'joke'
+  | 'custom';
+
+export type ItemStatus = 'planejado' | 'em_andamento' | 'concluido';
+
+export interface CollectionStatusCounts {
+  planejado: number;
+  em_andamento: number;
+  concluido: number;
+  total: number;
+}
+
+export interface Collection {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  kind: CollectionKind;
+  icon_name: string;
+  default_sort: string;
+  metadata_schema: Record<string, unknown>;
+  is_archived: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  counts: CollectionStatusCounts | null;
+}
+
+export interface CollectionItem {
+  id: string;
+  collection_id: string;
+  collection_name: string | null;
+  collection_kind: CollectionKind | null;
+  title: string;
+  subtitle: string | null;
+  status: ItemStatus;
+  metadata: Record<string, unknown>;
+  cover_upload_id: string | null;
+  cover_url: string | null;
+  cover_thumb_url: string | null;
+  rating_a: number | null;
+  rating_b: number | null;
+  rating_avg: number | null;
+  rating_diff: number | null;
+  review_a: string | null;
+  review_b: string | null;
+  planned_for: string | null;
+  consumed_at: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type PostKind = 'diary' | 'note';
+
+export interface PostComment {
+  id: string;
+  post_id: string;
+  author_id: string;
+  author_role: PartnerRole;
+  author_display_name: string;
+  author_accent_color: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Post {
+  id: string;
+  author_id: string;
+  author_role: PartnerRole;
+  author_display_name: string;
+  author_accent_color: string;
+  kind: PostKind;
+  body: string;
+  photo_upload_id: string | null;
+  photo_url: string | null;
+  photo_thumb_url: string | null;
+  send_to_widget: boolean;
+  taken_at: string | null;
+  comments_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PostDetail extends Post {
+  comments: PostComment[];
+}
+
+export interface WidgetLatestResponse {
+  slot: 'latest_any' | 'latest_partner_a' | 'latest_partner_b';
+  updated_at: string | null;
+  post: {
+    id: string;
+    kind: PostKind;
+    body: string;
+    author_role: PartnerRole;
+    author_display_name: string;
+    author_accent_color: string;
+    photo_thumb_url: string | null;
+    created_at: string;
+  } | null;
+}
+
+export type CapsuleKind = 'message' | 'photo' | 'collection_snapshot';
+
+export interface Capsule {
+  id: string;
+  author_id: string;
+  author_role: PartnerRole;
+  author_display_name: string;
+  author_accent_color: string;
+  title: string;
+  teaser: string | null;
+  kind: CapsuleKind;
+  release_at: string;
+  collection_id: string | null;
+  is_unlocked: boolean;
+  seconds_remaining: number;
+  opened_at: string | null;
+  payload_text: string | null;
+  payload_json: Record<string, unknown> | unknown[] | null;
+  photo_url: string | null;
+  photo_thumb_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type RetrospectivePeriod = 'weekly' | 'monthly' | 'semiannual' | 'annual' | 'custom';
+
+export interface RetrospectiveItemSummary {
+  id: string;
+  collection_id: string;
+  collection_name: string;
+  collection_kind: CollectionKind;
+  title: string;
+  subtitle: string | null;
+  rating_a: number | null;
+  rating_b: number | null;
+  rating_avg: number | null;
+  rating_diff: number | null;
+  consumed_at: string | null;
+}
+
+export interface RetrospectiveResponse {
+  period: RetrospectivePeriod;
+  range: { start: string; end: string };
+  summary: {
+    items_completed: number;
+    posts_diary: number;
+    notes_sent: number;
+    photos_shared: number;
+    capsules_created: number;
+    capsules_opened: number;
+    avg_rating_couple: number | null;
+  };
+  top_rated: RetrospectiveItemSummary[];
+  biggest_divergences: RetrospectiveItemSummary[];
+  by_collection: {
+    collection_id: string;
+    collection_name: string;
+    kind: CollectionKind;
+    completed_count: number;
+    avg_rating: number | null;
+    top_items: RetrospectiveItemSummary[];
+  }[];
+}
+
+export interface GameTypeInfo {
+  game_type: string;
+  display_name: string;
+  description: string;
+}
+
+export interface GameMove {
+  id: number;
+  game_id: string;
+  move_number: number;
+  played_by: string;
+  move: Record<string, unknown>;
+  state_after: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Game {
+  id: string;
+  game_type: string;
+  mode: 'live' | 'async';
+  status: 'active' | 'finished' | 'draw' | 'resigned' | 'aborted';
+  players: Record<string, string>;
+  state: Record<string, unknown>;
+  history: unknown[];
+  turn_user_id: string | null;
+  winner_user_id: string | null;
+  termination_reason: string | null;
+  last_move_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GameDetail extends Game {
+  moves: GameMove[];
+}

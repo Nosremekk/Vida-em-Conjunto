@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response, status
+
+from app.dependencies import CurrentUserDep, DbDep, PushServiceDep, WsManagerDep
+from app.schemas.posts import (
+    PaginatedPostsResponse,
+    PartnerRole,
+    PostCommentCreateRequest,
+    PostCommentResponse,
+    PostCreateRequest,
+    PostDetailResponse,
+    PostKind,
+    PostResponse,
+    PostUpdateRequest,
+    PushTokenCreateRequest,
+    PushTokenResponse,
+    WidgetLatestResponse,
+    WidgetSlot,
+)
+from app.services import posts as posts_service
+from app.services.push import WidgetPushPayload
+
+router = APIRouter(prefix="/api/v1", tags=["posts", "widget"])
+
+
+@router.get("/posts", response_model=PaginatedPostsResponse)
+def list_posts(
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+    kind: PostKind | None = None,
+    author_role: PartnerRole | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> PaginatedPostsResponse:
+    return posts_service.list_posts(
+        conn,
+        kind=kind,
+        author_role=author_role,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/posts", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
+async def create_post(
+    payload: PostCreateRequest,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+    ws_manager: WsManagerDep,
+    push_service: PushServiceDep,
+) -> PostResponse:
+    post, widget_updated_at = posts_service.create_post(
+        conn,
+        payload=payload,
+        current_user=current_user,
+    )
+    await ws_manager.broadcast(
+        event="post.created",
+        payload={
+            "post_id": post.id,
+            "kind": post.kind,
+            "author_role": post.author_role,
+        },
+    )
+    if widget_updated_at is not None:
+        await ws_manager.broadcast(
+            event="widget.updated",
+            payload={
+                "slot": "latest_any",
+                "post_id": post.id,
+                "updated_at": widget_updated_at,
+            },
+        )
+        await push_service.notify_partner_widget_update(
+            conn,
+            author_role=current_user["role"],
+            payload=WidgetPushPayload(
+                slot="latest_any",
+                post_id=post.id,
+                updated_at=widget_updated_at,
+            ),
+        )
+    return post
+
+
+@router.get("/posts/{post_id}", response_model=PostDetailResponse)
+def get_post(
+    post_id: str,
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+) -> PostDetailResponse:
+    return posts_service.get_post_detail(conn, post_id)
+
+
+@router.patch("/posts/{post_id}", response_model=PostResponse)
+async def update_post(
+    post_id: str,
+    payload: PostUpdateRequest,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+    ws_manager: WsManagerDep,
+    push_service: PushServiceDep,
+) -> PostResponse:
+    post, widget_updated_at = posts_service.update_post(
+        conn,
+        post_id=post_id,
+        payload=payload,
+        current_user=current_user,
+    )
+    if widget_updated_at is not None:
+        await ws_manager.broadcast(
+            event="widget.updated",
+            payload={
+                "slot": "latest_any",
+                "post_id": post.id,
+                "updated_at": widget_updated_at,
+            },
+        )
+        await push_service.notify_partner_widget_update(
+            conn,
+            author_role=current_user["role"],
+            payload=WidgetPushPayload(
+                slot="latest_any",
+                post_id=post.id,
+                updated_at=widget_updated_at,
+            ),
+        )
+    return post
+
+
+@router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_post(
+    post_id: str,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+) -> Response:
+    posts_service.delete_post(conn, post_id=post_id, current_user=current_user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/posts/{post_id}/comments",
+    response_model=PostCommentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_comment(
+    post_id: str,
+    payload: PostCommentCreateRequest,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+) -> PostCommentResponse:
+    return posts_service.create_comment(
+        conn,
+        post_id=post_id,
+        payload=payload,
+        current_user=current_user,
+    )
+
+
+@router.delete(
+    "/posts/{post_id}/comments/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_comment(
+    post_id: str,
+    comment_id: str,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+) -> Response:
+    posts_service.delete_comment(
+        conn,
+        post_id=post_id,
+        comment_id=comment_id,
+        current_user=current_user,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/widget/latest", response_model=WidgetLatestResponse)
+def widget_latest(
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+    slot: WidgetSlot = "latest_any",
+) -> WidgetLatestResponse:
+    return posts_service.get_widget_latest(conn, slot=slot)
+
+
+@router.post(
+    "/devices/push-token",
+    response_model=PushTokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register_push_token(
+    payload: PushTokenCreateRequest,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+) -> PushTokenResponse:
+    return posts_service.register_push_token(
+        conn,
+        payload=payload,
+        current_user=current_user,
+    )
+
+
+@router.delete(
+    "/devices/push-token/{token_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_push_token(
+    token_id: str,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+) -> Response:
+    posts_service.delete_push_token(
+        conn,
+        token_id=token_id,
+        current_user=current_user,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

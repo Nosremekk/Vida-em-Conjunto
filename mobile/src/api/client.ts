@@ -1,0 +1,426 @@
+import { Platform } from 'react-native';
+
+import { storage } from '../utils/storage';
+import {
+  AuthTokenResponse,
+  Capsule,
+  CapsuleKind,
+  Collection,
+  CollectionItem,
+  CollectionKind,
+  Game,
+  GameDetail,
+  GameTypeInfo,
+  ItemStatus,
+  MeResponse,
+  PaginatedResponse,
+  Post,
+  PostComment,
+  PostDetail,
+  PostKind,
+  RetrospectivePeriod,
+  RetrospectiveResponse,
+  UploadResponse,
+  WidgetLatestResponse,
+} from './types';
+
+const ACCESS_TOKEN_KEY = 'diario_access_token';
+const REFRESH_TOKEN_KEY = 'diario_refresh_token';
+
+function normalizeBaseUrl(url: string | undefined): string {
+  const raw = (url || 'http://localhost:8000').trim();
+  return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+}
+
+export const API_BASE_URL = normalizeBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+class ApiClient {
+  private accessToken: string | null = null;
+  private refreshToken: string | null = null;
+  private refreshInFlight: Promise<boolean> | null = null;
+  private onAuthExpired: (() => void) | null = null;
+
+  setOnAuthExpired(callback: (() => void) | null): void {
+    this.onAuthExpired = callback;
+  }
+
+  getAccessToken(): string | null {
+    return this.accessToken;
+  }
+
+  async hydrateTokens(): Promise<boolean> {
+    const [access, refresh] = await Promise.all([
+      storage.getItem(ACCESS_TOKEN_KEY),
+      storage.getItem(REFRESH_TOKEN_KEY),
+    ]);
+    this.accessToken = access;
+    this.refreshToken = refresh;
+    return Boolean(access || refresh);
+  }
+
+  async saveTokens(access: string, refresh: string): Promise<void> {
+    this.accessToken = access;
+    this.refreshToken = refresh;
+    await Promise.all([
+      storage.setItem(ACCESS_TOKEN_KEY, access),
+      storage.setItem(REFRESH_TOKEN_KEY, refresh),
+    ]);
+  }
+
+  async clearTokens(): Promise<void> {
+    this.accessToken = null;
+    this.refreshToken = null;
+    await Promise.all([
+      storage.removeItem(ACCESS_TOKEN_KEY),
+      storage.removeItem(REFRESH_TOKEN_KEY),
+    ]);
+  }
+
+  buildUrl(path: string): string {
+    return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  }
+
+  private async tryRefresh(): Promise<boolean> {
+    if (!this.refreshToken) return false;
+    if (this.refreshInFlight) return this.refreshInFlight;
+
+    this.refreshInFlight = (async () => {
+      try {
+        const res = await fetch(this.buildUrl('/api/v1/auth/refresh'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: this.refreshToken }),
+        });
+        if (!res.ok) {
+          await this.clearTokens();
+          return false;
+        }
+        const data = (await res.json()) as AuthTokenResponse;
+        await this.saveTokens(data.access_token, data.refresh_token);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.refreshInFlight = null;
+      }
+    })();
+
+    return this.refreshInFlight;
+  }
+
+  async request<T>(
+    path: string,
+    options: RequestInit = {},
+    allowRefresh = true,
+  ): Promise<T> {
+    const headers = new Headers(options.headers);
+    if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (this.accessToken) {
+      headers.set('Authorization', `Bearer ${this.accessToken}`);
+    }
+
+    const res = await fetch(this.buildUrl(path), {
+      ...options,
+      headers,
+    });
+
+    if (res.status === 401 && allowRefresh && this.refreshToken) {
+      const refreshed = await this.tryRefresh();
+      if (refreshed) {
+        return this.request<T>(path, options, false);
+      }
+      if (this.onAuthExpired) this.onAuthExpired();
+    }
+
+    if (!res.ok) {
+      let code = 'HTTP_ERROR';
+      let message = `Erro na requisição (${res.status}).`;
+      try {
+        const errBody = (await res.json()) as {
+          error?: { code?: string; message?: string };
+        };
+        if (errBody.error?.code) code = errBody.error.code;
+        if (errBody.error?.message) message = errBody.error.message;
+      } catch {
+        // Mantém fallback
+      }
+      throw new ApiError(res.status, code, message);
+    }
+
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    return (await res.json()) as T;
+  }
+
+  // ---- Auth ----
+  async login(username: string, password: string): Promise<AuthTokenResponse> {
+    const data = await this.request<AuthTokenResponse>(
+      '/api/v1/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          username,
+          password,
+          device_name: Platform.OS === 'web' ? 'Navegador Web' : `App ${Platform.OS}`,
+        }),
+      },
+      false,
+    );
+    await this.saveTokens(data.access_token, data.refresh_token);
+    return data;
+  }
+
+  async logout(): Promise<void> {
+    if (this.refreshToken) {
+      try {
+        await this.request<void>('/api/v1/auth/logout', {
+          method: 'POST',
+          body: JSON.stringify({ refresh_token: this.refreshToken }),
+        });
+      } catch {
+        // Mesmo offline, limpa tokens locais
+      }
+    }
+    await this.clearTokens();
+  }
+
+  getMe(): Promise<MeResponse> {
+    return this.request<MeResponse>('/api/v1/auth/me');
+  }
+
+  // ---- Uploads ----
+  async uploadImage(
+    uri: string,
+    kind: 'avatar' | 'cover' | 'post' | 'capsule',
+    fileName = 'imagem.jpg',
+    mimeType = 'image/jpeg',
+  ): Promise<UploadResponse> {
+    const formData = new FormData();
+    formData.append('kind', kind);
+
+    if (Platform.OS === 'web') {
+      const blobRes = await fetch(uri);
+      const blob = await blobRes.blob();
+      formData.append('file', blob, fileName);
+    } else {
+      formData.append('file', {
+        uri,
+        name: fileName,
+        type: mimeType,
+      } as unknown as Blob);
+    }
+
+    return this.request<UploadResponse>('/api/v1/uploads', {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  // ---- Posts & Widget ----
+  listPosts(params?: { kind?: PostKind; limit?: number; offset?: number }): Promise<PaginatedResponse<Post>> {
+    const query = new URLSearchParams();
+    if (params?.kind) query.set('kind', params.kind);
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.offset) query.set('offset', String(params.offset));
+    const qs = query.toString();
+    return this.request<PaginatedResponse<Post>>(`/api/v1/posts${qs ? `?${qs}` : ''}`);
+  }
+
+  createPost(payload: {
+    kind: PostKind;
+    body: string;
+    photo_upload_id?: string | null;
+    send_to_widget?: boolean;
+  }): Promise<Post> {
+    return this.request<Post>('/api/v1/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getPostDetail(postId: string): Promise<PostDetail> {
+    return this.request<PostDetail>(`/api/v1/posts/${postId}`);
+  }
+
+  deletePost(postId: string): Promise<void> {
+    return this.request<void>(`/api/v1/posts/${postId}`, { method: 'DELETE' });
+  }
+
+  addComment(postId: string, body: string): Promise<PostComment> {
+    return this.request<PostComment>(`/api/v1/posts/${postId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    });
+  }
+
+  getWidgetLatest(slot: 'latest_any' | 'latest_partner_a' | 'latest_partner_b' = 'latest_any'): Promise<WidgetLatestResponse> {
+    return this.request<WidgetLatestResponse>(`/api/v1/widget/latest?slot=${slot}`);
+  }
+
+  // ---- Collections & Planner ----
+  listCollections(): Promise<Collection[]> {
+    return this.request<Collection[]>('/api/v1/collections');
+  }
+
+  createCollection(payload: {
+    name: string;
+    description?: string;
+    kind: CollectionKind;
+  }): Promise<Collection> {
+    return this.request<Collection>('/api/v1/collections', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listCollectionItems(
+    collectionId: string,
+    params?: { status?: ItemStatus; q?: string },
+  ): Promise<PaginatedResponse<CollectionItem>> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.q) query.set('q', params.q);
+    const qs = query.toString();
+    return this.request<PaginatedResponse<CollectionItem>>(
+      `/api/v1/collections/${collectionId}/items${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  createItem(
+    collectionId: string,
+    payload: {
+      title: string;
+      subtitle?: string | null;
+      status: ItemStatus;
+      metadata?: Record<string, unknown>;
+      cover_upload_id?: string | null;
+      rating_a?: number | null;
+      rating_b?: number | null;
+      review_a?: string | null;
+      review_b?: string | null;
+      planned_for?: string | null;
+      consumed_at?: string | null;
+    },
+  ): Promise<CollectionItem> {
+    return this.request<CollectionItem>(`/api/v1/collections/${collectionId}/items`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateItem(
+    itemId: string,
+    payload: Partial<{
+      title: string;
+      subtitle: string | null;
+      status: ItemStatus;
+      rating_a: number | null;
+      rating_b: number | null;
+      review_a: string | null;
+      review_b: string | null;
+      planned_for: string | null;
+      consumed_at: string | null;
+    }>,
+  ): Promise<CollectionItem> {
+    return this.request<CollectionItem>(`/api/v1/items/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listPlanner(status?: 'planejado' | 'em_andamento'): Promise<PaginatedResponse<CollectionItem>> {
+    const qs = status ? `?status=${status}` : '';
+    return this.request<PaginatedResponse<CollectionItem>>(`/api/v1/planner${qs}`);
+  }
+
+  // ---- Time Capsules ----
+  listCapsules(): Promise<Capsule[]> {
+    return this.request<Capsule[]>('/api/v1/capsules');
+  }
+
+  createCapsule(payload: {
+    title: string;
+    teaser?: string | null;
+    kind: CapsuleKind;
+    release_at: string;
+    payload_text?: string | null;
+    photo_upload_id?: string | null;
+  }): Promise<Capsule> {
+    return this.request<Capsule>('/api/v1/capsules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  openCapsule(capsuleId: string): Promise<Capsule> {
+    return this.request<Capsule>(`/api/v1/capsules/${capsuleId}/open`, {
+      method: 'POST',
+    });
+  }
+
+  // ---- Retrospectives ----
+  getRetrospective(params: {
+    period: RetrospectivePeriod;
+    start?: string;
+    end?: string;
+  }): Promise<RetrospectiveResponse> {
+    const query = new URLSearchParams({ period: params.period });
+    if (params.start) query.set('start', params.start);
+    if (params.end) query.set('end', params.end);
+    return this.request<RetrospectiveResponse>(`/api/v1/retrospectives?${query.toString()}`);
+  }
+
+  // ---- Pluggable Games ----
+  listGameTypes(): Promise<GameTypeInfo[]> {
+    return this.request<GameTypeInfo[]>('/api/v1/games/types');
+  }
+
+  listGames(status?: 'active' | 'finished'): Promise<PaginatedResponse<Game>> {
+    const qs = status ? `?status=${status}` : '';
+    return this.request<PaginatedResponse<Game>>(`/api/v1/games${qs}`);
+  }
+
+  createGame(payload: {
+    game_type: string;
+    mode: 'live' | 'async';
+    config?: Record<string, unknown>;
+  }): Promise<Game> {
+    return this.request<Game>('/api/v1/games', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getGameDetail(gameId: string): Promise<GameDetail> {
+    return this.request<GameDetail>(`/api/v1/games/${gameId}`);
+  }
+
+  submitGameMove(gameId: string, move: Record<string, unknown>): Promise<Game> {
+    return this.request<Game>(`/api/v1/games/${gameId}/moves`, {
+      method: 'POST',
+      body: JSON.stringify({ move }),
+    });
+  }
+
+  resignGame(gameId: string): Promise<Game> {
+    return this.request<Game>(`/api/v1/games/${gameId}/resign`, {
+      method: 'POST',
+    });
+  }
+}
+
+export const api = new ApiClient();

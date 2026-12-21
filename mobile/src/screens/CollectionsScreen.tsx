@@ -1,0 +1,485 @@
+import { BookOpen, FolderPlus, Plus } from 'lucide-react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { api, ApiError } from '../api/client';
+import { Collection, CollectionItem, CollectionKind, ItemStatus, UserPublic } from '../api/types';
+import { AuthImage } from '../components/AuthImage';
+import {
+  EditorialButton,
+  EditorialCard,
+  EditorialInput,
+  EmptyState,
+  ErrorBanner,
+  HairlineDivider,
+  TagBadge,
+} from '../components/EditorialPrimitives';
+import { useTheme } from '../theme/ThemeContext';
+import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { formatRating } from '../utils/format';
+
+const STATUS_LABELS: Record<ItemStatus, string> = {
+  planejado: 'Planejado',
+  em_andamento: 'Em andamento',
+  concluido: 'Concluído',
+};
+
+export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) {
+  const { colors } = useTheme();
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'planner'>('planner');
+  const [items, setItems] = useState<CollectionItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const [showNewCol, setShowNewCol] = useState(false);
+  const [colName, setColName] = useState('');
+  const [colKind, setColKind] = useState<CollectionKind>('custom');
+
+  const [showNewItem, setShowNewItem] = useState(false);
+  const [itemTitle, setItemTitle] = useState('');
+  const [itemSubtitle, setItemSubtitle] = useState('');
+  const [itemStatus, setItemStatus] = useState<ItemStatus>('planejado');
+
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [myRating, setMyRating] = useState('');
+  const [myReview, setMyReview] = useState('');
+
+  const loadCollections = useCallback(async () => {
+    try {
+      const list = await api.listCollections();
+      setCollections(list);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao carregar coleções.');
+    }
+  }, []);
+
+  const loadItems = useCallback(async () => {
+    try {
+      if (selectedCollectionId === 'planner') {
+        const res = await api.listPlanner();
+        setItems(res.items);
+      } else {
+        const res = await api.listCollectionItems(selectedCollectionId);
+        setItems(res.items);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao carregar fichas.');
+    }
+  }, [selectedCollectionId]);
+
+  useEffect(() => {
+    void loadCollections();
+  }, [loadCollections]);
+
+  useEffect(() => {
+    void loadItems();
+  }, [loadItems]);
+
+  const handleCreateCollection = async () => {
+    if (!colName.trim()) return;
+    setError(null);
+    try {
+      const created = await api.createCollection({ name: colName.trim(), kind: colKind });
+      setColName('');
+      setShowNewCol(false);
+      await loadCollections();
+      setSelectedCollectionId(created.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao criar coleção.');
+    }
+  };
+
+  const handleCreateItem = async () => {
+    if (selectedCollectionId === 'planner' || !itemTitle.trim()) return;
+    setError(null);
+    try {
+      await api.createItem(selectedCollectionId, {
+        title: itemTitle.trim(),
+        subtitle: itemSubtitle.trim() || null,
+        status: itemStatus,
+      });
+      setItemTitle('');
+      setItemSubtitle('');
+      setShowNewItem(false);
+      await loadItems();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao adicionar ficha.');
+    }
+  };
+
+  const startRating = (item: CollectionItem) => {
+    setEditingItemId(item.id);
+    const currentRating = currentUser.role === 'partner_a' ? item.rating_a : item.rating_b;
+    const currentReview = currentUser.role === 'partner_a' ? item.review_a : item.review_b;
+    setMyRating(currentRating !== null ? String(currentRating) : '');
+    setMyReview(currentReview ?? '');
+  };
+
+  const handleSaveRating = async (itemId: string) => {
+    setError(null);
+    const parsed = myRating.trim() === '' ? null : Number(myRating.replace(',', '.'));
+    if (parsed !== null && (Number.isNaN(parsed) || parsed < 0 || parsed > 10)) {
+      setError('A nota deve ser um número entre 0 e 10.');
+      return;
+    }
+    try {
+      const patch =
+        currentUser.role === 'partner_a'
+          ? { rating_a: parsed, review_a: myReview.trim() || null }
+          : { rating_b: parsed, review_b: myReview.trim() || null };
+      await api.updateItem(itemId, patch);
+      setEditingItemId(null);
+      await loadItems();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao salvar avaliação.');
+    }
+  };
+
+  const handleCycleStatus = async (item: CollectionItem) => {
+    const next: ItemStatus =
+      item.status === 'planejado'
+        ? 'em_andamento'
+        : item.status === 'em_andamento'
+          ? 'concluido'
+          : 'planejado';
+    try {
+      await api.updateItem(item.id, {
+        status: next,
+        consumed_at: next === 'concluido' ? new Date().toISOString().slice(0, 10) : null,
+      });
+      await loadItems();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao alterar status.');
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.rowBetween}>
+        <View>
+          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>
+            Estante & Fichas
+          </Text>
+          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary }]}>
+            Coleções do casal, planejador e avaliações individuais.
+          </Text>
+        </View>
+        <EditorialButton
+          label="Nova coleção"
+          variant="secondary"
+          icon={<FolderPlus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+          onPress={() => setShowNewCol((v) => !v)}
+        />
+      </View>
+
+      <ErrorBanner message={error} />
+
+      {showNewCol ? (
+        <EditorialCard style={{ marginTop: SPACING.md }}>
+          <EditorialInput
+            label="Nome da coleção"
+            value={colName}
+            onChangeText={setColName}
+            placeholder="Ex.: Melhores piadas do mês"
+          />
+          <View style={[styles.row, { gap: SPACING.xs, marginBottom: SPACING.md }]}>
+            {(['custom', 'movie', 'book', 'album', 'place', 'joke', 'quote'] as CollectionKind[]).map(
+              (k) => (
+                <Pressable
+                  key={k}
+                  onPress={() => setColKind(k)}
+                  style={[
+                    styles.pill,
+                    {
+                      borderColor: colKind === k ? colors.accent : colors.border,
+                      backgroundColor: colKind === k ? colors.accentSoft : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                    {k.toUpperCase()}
+                  </Text>
+                </Pressable>
+              ),
+            )}
+          </View>
+          <EditorialButton label="Criar coleção" onPress={() => void handleCreateCollection()} />
+        </EditorialCard>
+      ) : null}
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginVertical: SPACING.lg }}
+        contentContainerStyle={{ gap: SPACING.sm }}
+      >
+        <Pressable
+          onPress={() => setSelectedCollectionId('planner')}
+          style={[
+            styles.colTab,
+            {
+              borderColor:
+                selectedCollectionId === 'planner' ? colors.accent : colors.border,
+              backgroundColor:
+                selectedCollectionId === 'planner' ? colors.accentSoft : colors.surface,
+            },
+          ]}
+        >
+          <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>PLANEJADOR</Text>
+        </Pressable>
+        {collections.map((c) => (
+          <Pressable
+            key={c.id}
+            onPress={() => setSelectedCollectionId(c.id)}
+            style={[
+              styles.colTab,
+              {
+                borderColor: selectedCollectionId === c.id ? colors.accent : colors.border,
+                backgroundColor:
+                  selectedCollectionId === c.id ? colors.accentSoft : colors.surface,
+              },
+            ]}
+          >
+            <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>
+              {c.name.toUpperCase()}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {selectedCollectionId !== 'planner' ? (
+        <View style={{ marginBottom: SPACING.md }}>
+          <EditorialButton
+            label={showNewItem ? 'Fechar formulário' : 'Nova ficha nesta coleção'}
+            variant="secondary"
+            icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={() => setShowNewItem((v) => !v)}
+          />
+        </View>
+      ) : null}
+
+      {showNewItem && selectedCollectionId !== 'planner' ? (
+        <EditorialCard style={{ marginBottom: SPACING.lg }}>
+          <EditorialInput
+            label="Título"
+            value={itemTitle}
+            onChangeText={setItemTitle}
+            placeholder="Nome da obra, lugar ou ideia"
+          />
+          <EditorialInput
+            label="Subtítulo / Autor / Diretor"
+            value={itemSubtitle}
+            onChangeText={setItemSubtitle}
+            placeholder="Opcional"
+          />
+          <View style={[styles.row, { gap: SPACING.sm, marginBottom: SPACING.md }]}>
+            {(['planejado', 'em_andamento', 'concluido'] as ItemStatus[]).map((st) => (
+              <Pressable
+                key={st}
+                onPress={() => setItemStatus(st)}
+                style={[
+                  styles.pill,
+                  {
+                    borderColor: itemStatus === st ? colors.accent : colors.border,
+                    backgroundColor: itemStatus === st ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {STATUS_LABELS[st].toUpperCase()}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <EditorialButton label="Salvar ficha" onPress={() => void handleCreateItem()} />
+        </EditorialCard>
+      ) : null}
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={<BookOpen size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
+          title="Nenhum item catalogado."
+          subtitle="Adicione o primeiro título ou ideia a esta ficha."
+        />
+      ) : (
+        items.map((item) => (
+          <EditorialCard key={item.id} style={{ marginBottom: SPACING.md }}>
+            <View style={styles.rowBetween}>
+              <Pressable onPress={() => void handleCycleStatus(item)}>
+                <TagBadge
+                  label={STATUS_LABELS[item.status]}
+                  tone={item.status === 'concluido' ? 'success' : 'neutral'}
+                />
+              </Pressable>
+              {item.collection_name ? (
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                  {item.collection_name.toUpperCase()}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={[styles.itemBody, { marginTop: SPACING.md }]}>
+              {item.cover_thumb_url ? (
+                <AuthImage
+                  path={item.cover_thumb_url}
+                  style={[styles.coverThumb, { borderColor: colors.border }]}
+                />
+              ) : null}
+              <View style={{ flex: 1 }}>
+                <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary }]}>{item.title}</Text>
+                {item.subtitle ? (
+                  <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 2 }]}>
+                    {item.subtitle}
+                  </Text>
+                ) : null}
+
+                <View style={[styles.scoresRow, { borderColor: colors.border }]}>
+                  <View style={styles.scoreCell}>
+                    <View style={[styles.scoreBar, { backgroundColor: colors.partnerA }]} />
+                    <Text style={[TYPOGRAPHY.mono, { color: colors.partnerA }]}>
+                      A {formatRating(item.rating_a)}
+                    </Text>
+                  </View>
+                  <View style={styles.scoreCell}>
+                    <View style={[styles.scoreBar, { backgroundColor: colors.partnerB }]} />
+                    <Text style={[TYPOGRAPHY.mono, { color: colors.partnerB }]}>
+                      B {formatRating(item.rating_b)}
+                    </Text>
+                  </View>
+                  <View style={styles.scoreCell}>
+                    <Text
+                      style={[
+                        TYPOGRAPHY.mono,
+                        { color: colors.textPrimary, fontWeight: '600' },
+                      ]}
+                    >
+                      MÉDIA {formatRating(item.rating_avg)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {item.review_a ? (
+              <View style={[styles.reviewBox, { borderTopColor: colors.border }]}>
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerA }]}>RESENHA A</Text>
+                <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 2 }]}>
+                  {item.review_a}
+                </Text>
+              </View>
+            ) : null}
+
+            {item.review_b ? (
+              <View style={[styles.reviewBox, { borderTopColor: colors.border }]}>
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerB }]}>RESENHA B</Text>
+                <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 2 }]}>
+                  {item.review_b}
+                </Text>
+              </View>
+            ) : null}
+
+            <HairlineDivider style={{ marginVertical: SPACING.md }} />
+
+            {editingItemId === item.id ? (
+              <View>
+                <EditorialInput
+                  label={`Sua nota (${currentUser.role === 'partner_a' ? 'Parceiro A' : 'Parceiro B'}) — 0 a 10`}
+                  value={myRating}
+                  onChangeText={setMyRating}
+                  keyboardType="decimal-pad"
+                  mono
+                  placeholder="9.0"
+                />
+                <EditorialInput
+                  label="Sua resenha"
+                  value={myReview}
+                  onChangeText={setMyReview}
+                  multiline
+                  placeholder="Impressões sobre a obra..."
+                />
+                <View style={[styles.row, { gap: SPACING.sm }]}>
+                  <EditorialButton
+                    label="Salvar avaliação"
+                    onPress={() => void handleSaveRating(item.id)}
+                  />
+                  <EditorialButton
+                    label="Cancelar"
+                    variant="secondary"
+                    onPress={() => setEditingItemId(null)}
+                  />
+                </View>
+              </View>
+            ) : (
+              <EditorialButton
+                label="Registrar minha nota e resenha"
+                variant="secondary"
+                onPress={() => startRating(item)}
+              />
+            )}
+          </EditorialCard>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    paddingBottom: SPACING.xxxl,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
+  colTab: {
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 8,
+  },
+  pill: {
+    borderWidth: 1,
+    borderRadius: RADII.badge,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  itemBody: {
+    flexDirection: 'row',
+    gap: SPACING.md,
+  },
+  coverThumb: {
+    width: 68,
+    height: 102,
+    borderWidth: 1,
+    borderRadius: RADII.image,
+  },
+  scoresRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.md,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+  },
+  scoreCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scoreBar: {
+    width: 3,
+    height: 14,
+  },
+  reviewBox: {
+    borderTopWidth: 1,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+  },
+});

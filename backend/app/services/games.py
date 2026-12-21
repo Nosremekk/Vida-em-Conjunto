@@ -1,0 +1,224 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Any
+
+from app.db import utc_now_iso
+from app.errors import AppError
+from app.games import get_engine, list_engines
+from app.repositories import games as games_repo
+from app.repositories import users as users_repo
+from app.schemas.games import (
+    GameCreateRequest,
+    GameDetailResponse,
+    GameMoveResponse,
+    GameResponse,
+    GameTypeInfo,
+    PaginatedGamesResponse,
+)
+
+
+def _to_move_response(row: dict[str, Any]) -> GameMoveResponse:
+    return GameMoveResponse(
+        id=row["id"],
+        game_id=row["game_id"],
+        move_number=row["move_number"],
+        played_by=row["played_by"],
+        move=json.loads(row["move_json"] or "{}"),
+        state_after=json.loads(row["state_after_json"] or "{}"),
+        created_at=row["created_at"],
+    )
+
+
+def _to_game_response(row: dict[str, Any]) -> GameResponse:
+    engine = get_engine(row["game_type"])
+    players = json.loads(row["players_json"] or "{}")
+    raw_state = json.loads(row["state_json"] or "{}")
+    history = json.loads(row["history_json"] or "[]")
+    public_state = engine.get_public_state(state=raw_state, history=history, players=players)
+
+    return GameResponse(
+        id=row["id"],
+        game_type=row["game_type"],
+        mode=row["mode"],
+        status=row["status"],
+        players=players,
+        state=public_state,
+        history=history,
+        turn_user_id=row["turn_user_id"],
+        winner_user_id=row["winner_user_id"],
+        termination_reason=row["termination_reason"],
+        last_move_at=row["last_move_at"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def list_game_types() -> list[GameTypeInfo]:
+    return [
+        GameTypeInfo(
+            game_type=engine.game_type,
+            display_name=engine.display_name,
+            description=engine.description,
+        )
+        for engine in list_engines()
+    ]
+
+
+def list_games(
+    conn: sqlite3.Connection,
+    *,
+    game_type: str | None,
+    status_filter: str | None,
+    limit: int,
+    offset: int,
+) -> PaginatedGamesResponse:
+    rows, total = games_repo.list_games(
+        conn,
+        game_type=game_type,
+        status_filter=status_filter,
+        limit=limit,
+        offset=offset,
+    )
+    return PaginatedGamesResponse(
+        items=[_to_game_response(r) for r in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def create_game(
+    conn: sqlite3.Connection,
+    *,
+    payload: GameCreateRequest,
+    current_user: dict[str, Any],
+) -> GameResponse:
+    engine = get_engine(payload.game_type)
+    partner_role = "partner_b" if current_user["role"] == "partner_a" else "partner_a"
+    partner = users_repo.get_by_role(conn, partner_role)
+    if partner is None:
+        raise AppError(
+            status_code=409,
+            code="PARTNER_NOT_FOUND",
+            message="Os dois parceiros precisam existir para iniciar uma partida.",
+        )
+
+    initial = engine.create_initial_state(
+        creator_id=current_user["id"],
+        opponent_id=partner["id"],
+        config=payload.config,
+    )
+    row = games_repo.create_game(
+        conn,
+        game_type=engine.game_type,
+        mode=payload.mode,
+        players=initial.players,
+        state=initial.state,
+        history=initial.history,
+        turn_user_id=initial.turn_user_id,
+    )
+    return _to_game_response(row)
+
+
+def get_game_detail(conn: sqlite3.Connection, game_id: str) -> GameDetailResponse:
+    row = games_repo.get_by_id(conn, game_id)
+    if row is None:
+        raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
+    moves = games_repo.list_moves(conn, game_id)
+    base = _to_game_response(row)
+    return GameDetailResponse(
+        **base.model_dump(),
+        moves=[_to_move_response(m) for m in moves],
+    )
+
+
+def list_game_moves(conn: sqlite3.Connection, game_id: str) -> list[GameMoveResponse]:
+    if games_repo.get_by_id(conn, game_id) is None:
+        raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
+    return [_to_move_response(m) for m in games_repo.list_moves(conn, game_id)]
+
+
+def apply_move(
+    conn: sqlite3.Connection,
+    *,
+    game_id: str,
+    move_payload: dict[str, Any],
+    current_user: dict[str, Any],
+) -> tuple[GameResponse, GameMoveResponse]:
+    row = games_repo.get_by_id(conn, game_id)
+    if row is None:
+        raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
+
+    if row["status"] != "active":
+        raise AppError(
+            status_code=409,
+            code="GAME_ALREADY_FINISHED",
+            message="Esta partida já foi encerrada.",
+        )
+
+    engine = get_engine(row["game_type"])
+    players = json.loads(row["players_json"] or "{}")
+    state = json.loads(row["state_json"] or "{}")
+    history = json.loads(row["history_json"] or "[]")
+
+    result = engine.validate_and_apply_move(
+        state=state,
+        history=history,
+        players=players,
+        player_id=current_user["id"],
+        move_payload=move_payload,
+    )
+
+    updated_game, move_row = games_repo.apply_move_atomic(
+        conn,
+        game_id=game_id,
+        played_by=current_user["id"],
+        move_record=result.move_record,
+        new_state=result.state,
+        new_history=result.history,
+        status=result.status,
+        turn_user_id=result.turn_user_id,
+        winner_user_id=result.winner_user_id,
+        termination_reason=result.termination_reason,
+        now_iso=utc_now_iso(),
+    )
+    return _to_game_response(updated_game), _to_move_response(move_row)
+
+
+def resign_game(
+    conn: sqlite3.Connection,
+    *,
+    game_id: str,
+    current_user: dict[str, Any],
+) -> GameResponse:
+    row = games_repo.get_by_id(conn, game_id)
+    if row is None:
+        raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
+
+    if row["status"] != "active":
+        raise AppError(
+            status_code=409,
+            code="GAME_ALREADY_FINISHED",
+            message="Esta partida já foi encerrada.",
+        )
+
+    engine = get_engine(row["game_type"])
+    players = json.loads(row["players_json"] or "{}")
+    if current_user["id"] not in players.values():
+        raise AppError(
+            status_code=403,
+            code="NOT_A_PLAYER",
+            message="Você não participa desta partida.",
+        )
+
+    winner_id = engine.get_opponent_id(players=players, player_id=current_user["id"])
+    updated = games_repo.finish_game(
+        conn,
+        game_id=game_id,
+        status="resigned",
+        winner_user_id=winner_id,
+        termination_reason="resignation",
+    )
+    return _to_game_response(updated)

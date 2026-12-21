@@ -117,14 +117,16 @@ def test_termo_hidden_secret_win_and_failure(
     headers_a: dict[str, str],
     headers_b: dict[str, str],
 ) -> None:
-    # Partida 1: vitória cooperativa
+    # Partida 1: vitória cooperativa (modo livre)
     g1 = client.post(
         "/api/v1/games",
         headers=headers_a,
-        json={"game_type": "termo", "mode": "live"},
+        json={"game_type": "termo", "mode": "live", "config": {"mode": "free"}},
     )
     assert g1.status_code == 201
     gid1 = g1.json()["id"]
+    assert g1.json()["state"]["mode"] == "free"
+    assert g1.json()["state"]["daily_date"] is None
     assert "secret_word" not in g1.json()["state"]
     assert g1.json()["state"]["revealed_word"] is None
 
@@ -163,11 +165,11 @@ def test_termo_hidden_secret_win_and_failure(
     assert r2.json()["termination_reason"] == "termo_solved"
     assert r2.json()["state"]["revealed_word"] == secret1
 
-    # Partida 2: 6 erros -> termo_failed e revela palavra
+    # Partida 2: 6 erros -> termo_failed e revela palavra (modo livre)
     g2 = client.post(
         "/api/v1/games",
         headers=headers_a,
-        json={"game_type": "termo", "mode": "async"},
+        json={"game_type": "termo", "mode": "async", "config": {"mode": "free"}},
     )
     gid2 = g2.json()["id"]
     secret2 = _get_raw_state(test_settings, gid2)["secret_word"]
@@ -321,3 +323,81 @@ def test_battleship_random_fleet_setup(
     )
     assert r_b.status_code == 200
     assert r_b.json()["state"]["phase"] == "playing"
+
+
+def test_termo_daily_deterministic_dedup_and_streak(
+    client: TestClient,
+    test_settings: Settings,
+    headers_a: dict[str, str],
+    headers_b: dict[str, str],
+) -> None:
+    from datetime import date, timedelta
+
+    from app.games.termo_engine import compute_daily_streak, daily_word_for_date, termo_today_sp
+
+    today_str = termo_today_sp()
+    yesterday_str = (date.fromisoformat(today_str) - timedelta(days=1)).isoformat()
+
+    # Palavra do dia é determinística para a mesma data
+    assert daily_word_for_date(today_str) == daily_word_for_date(today_str)
+    assert len(daily_word_for_date(today_str)) == 5
+
+    # Cria Termo do Dia de ontem e resolve
+    y_game = client.post(
+        "/api/v1/games",
+        headers=headers_a,
+        json={
+            "game_type": "termo",
+            "mode": "live",
+            "config": {"mode": "daily", "daily_date": yesterday_str},
+        },
+    )
+    assert y_game.status_code == 201
+    assert y_game.json()["state"]["mode"] == "daily"
+    assert y_game.json()["state"]["daily_date"] == yesterday_str
+    y_secret = _get_raw_state(test_settings, y_game.json()["id"])["secret_word"]
+    assert y_secret == daily_word_for_date(yesterday_str)
+
+    y_win = client.post(
+        f"/api/v1/games/{y_game.json()['id']}/moves",
+        headers=headers_b,
+        json={"move": {"word": y_secret}},
+    )
+    assert y_win.status_code == 200
+    assert y_win.json()["status"] == "finished"
+    assert y_win.json()["state"]["streak"] == 1
+
+    # Cria Termo do Dia de hoje (padrão mode='daily')
+    t1 = client.post(
+        "/api/v1/games",
+        headers=headers_a,
+        json={"game_type": "termo", "mode": "live"},
+    )
+    assert t1.status_code == 201
+    t1_data = t1.json()
+    assert t1_data["state"]["mode"] == "daily"
+    assert t1_data["state"]["daily_date"] == today_str
+
+    # Tentar criar outro Termo do Dia na mesma data retorna a partida existente
+    t2 = client.post(
+        "/api/v1/games",
+        headers=headers_b,
+        json={"game_type": "termo", "mode": "live", "config": {"mode": "daily"}},
+    )
+    assert t2.status_code == 201
+    assert t2.json()["id"] == t1_data["id"]
+
+    # Resolve o Termo do Dia de hoje -> streak sobe para 2
+    t_secret = _get_raw_state(test_settings, t1_data["id"])["secret_word"]
+    t_win = client.post(
+        f"/api/v1/games/{t1_data['id']}/moves",
+        headers=headers_a,
+        json={"move": {"word": t_secret}},
+    )
+    assert t_win.status_code == 200
+    assert t_win.json()["state"]["streak"] == 2
+
+    # Teste unitário de quebra de sequência
+    assert compute_daily_streak({yesterday_str}, reference_date=today_str) == 1
+    two_days_ago = (date.fromisoformat(today_str) - timedelta(days=2)).isoformat()
+    assert compute_daily_streak({two_days_ago}, reference_date=today_str) == 0

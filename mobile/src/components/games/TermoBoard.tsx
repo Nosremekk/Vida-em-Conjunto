@@ -1,9 +1,11 @@
-import { CornerDownLeft, Delete } from 'lucide-react-native';
+import { CornerDownLeft, Delete, Send } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '../../theme/ThemeContext';
 import { FONTS, ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../../theme/tokens';
+import { formatDateBr } from '../../utils/format';
+import { EditorialButton, TagBadge } from '../EditorialPrimitives';
 
 type LetterFeedback = 'correct' | 'present' | 'absent';
 
@@ -26,17 +28,27 @@ const PRIORITY: Record<LetterFeedback, number> = {
 };
 
 export function TermoBoard({
+  mode = 'daily',
+  dailyDate = null,
   guesses,
   maxAttempts,
   revealedWord,
   canMove,
+  isFinished = false,
+  sharedToFeed = false,
   onSubmitWord,
+  onShareToFeed,
 }: {
+  mode?: 'daily' | 'free';
+  dailyDate?: string | null;
   guesses: TermoGuess[];
   maxAttempts: number;
   revealedWord: string | null;
   canMove: boolean;
+  isFinished?: boolean;
+  sharedToFeed?: boolean;
   onSubmitWord: (word: string) => void;
+  onShareToFeed?: () => void;
 }) {
   const { colors } = useTheme();
   const [draft, setDraft] = useState('');
@@ -111,10 +123,19 @@ export function TermoBoard({
     return { bg: colors.surface, border: colors.border, text: colors.textPrimary };
   };
 
+  const modeBadgeLabel =
+    mode === 'daily' && dailyDate ? `Diário · ${formatDateBr(dailyDate)}` : 'Livre';
+
   return (
     <View style={styles.wrapper}>
       <View style={styles.metaRow}>
-        <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, textAlign: 'center' }]}>
+        <TagBadge label={modeBadgeLabel} tone={mode === 'daily' ? 'accent' : 'neutral'} />
+        <Text
+          style={[
+            TYPOGRAPHY.monoSmall,
+            { color: colors.textSecondary, textAlign: 'center', marginTop: 8 },
+          ]}
+        >
           TENTATIVAS {guesses.length}/{maxAttempts}
         </Text>
         {revealedWord ? (
@@ -218,6 +239,17 @@ export function TermoBoard({
           ))}
         </View>
       ) : null}
+      {isFinished && onShareToFeed ? (
+        <View style={styles.shareWrap}>
+          <EditorialButton
+            label={sharedToFeed ? 'Publicado no Diário' : 'Postar resultado no Diário'}
+            variant="secondary"
+            disabled={sharedToFeed}
+            icon={<Send size={14} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={onShareToFeed}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -279,5 +311,9 @@ const styles = StyleSheet.create({
   keyText: {
     fontFamily: FONTS.monoMedium,
     fontSize: 13,
+  },
+  shareWrap: {
+    marginTop: SPACING.md,
+    alignItems: 'center',
   },
 });

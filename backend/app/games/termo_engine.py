@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import secrets
 import unicodedata
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.errors import AppError
 from app.games.base import GameEngine, InitialGameData, MoveResult
 
 MAX_ATTEMPTS = 6
+SAO_PAULO_TZ = ZoneInfo("America/Sao_Paulo")
 
 # Lista curada de palavras comuns em português com exatamente 5 letras (sem acento)
 PT_WORDS_5: tuple[str, ...] = (
@@ -909,6 +913,37 @@ def _evaluate_guess(guess: str, secret: str) -> list[str]:
     return result
 
 
+def termo_today_sp() -> str:
+    return datetime.now(SAO_PAULO_TZ).date().isoformat()
+
+
+def daily_word_for_date(date_str: str) -> str:
+    digest = hashlib.sha256(f"vida-em-conjunto:termo:{date_str}".encode()).digest()
+    idx = int.from_bytes(digest[:8], "big") % len(SECRET_POOL)
+    return SECRET_POOL[idx]
+
+
+def compute_daily_streak(
+    solved_dates: set[str],
+    reference_date: str | None = None,
+) -> int:
+    if not solved_dates:
+        return 0
+    ref = date.fromisoformat(reference_date or termo_today_sp())
+    if ref.isoformat() in solved_dates:
+        cursor = ref
+    elif (ref - timedelta(days=1)).isoformat() in solved_dates:
+        cursor = ref - timedelta(days=1)
+    else:
+        return 0
+
+    streak = 0
+    while cursor.isoformat() in solved_dates:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
+
+
 class TermoEngine(GameEngine):
     game_type = "termo"
     display_name = "Termo"
@@ -921,10 +956,27 @@ class TermoEngine(GameEngine):
         opponent_id: str,
         config: dict[str, Any],
     ) -> InitialGameData:
-        secret = secrets.choice(SECRET_POOL)
+        termo_mode = str(config.get("mode", "daily")).lower()
+        if termo_mode not in ("daily", "free"):
+            termo_mode = "daily"
+
+        if termo_mode == "daily":
+            raw_date = config.get("daily_date")
+            daily_date = (
+                str(raw_date).strip()
+                if isinstance(raw_date, str) and raw_date.strip()
+                else termo_today_sp()
+            )
+            secret = daily_word_for_date(daily_date)
+        else:
+            daily_date = None
+            secret = secrets.choice(SECRET_POOL)
+
         return InitialGameData(
             players={"p1": creator_id, "p2": opponent_id},
             state={
+                "mode": termo_mode,
+                "daily_date": daily_date,
                 "secret_word": secret,
                 "guesses": [],
                 "max_attempts": MAX_ATTEMPTS,
@@ -1006,6 +1058,8 @@ class TermoEngine(GameEngine):
     ) -> dict[str, Any]:
         status, _, _ = self.check_status(state=state, players=players)
         return {
+            "mode": state.get("mode", "free"),
+            "daily_date": state.get("daily_date"),
             "guesses": state.get("guesses", []),
             "max_attempts": int(state.get("max_attempts", MAX_ATTEMPTS)),
             "revealed_word": state["secret_word"] if status != "active" else None,

@@ -1,4 +1,4 @@
-import { Flag, Gamepad2, Plus } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, Flag, Gamepad2, Plus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -12,6 +12,7 @@ import {
   EmptyState,
   ErrorBanner,
   HairlineDivider,
+  StatusBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { BattleshipBoard } from '../components/games/BattleshipBoard';
@@ -22,6 +23,7 @@ import { TermoBoard } from '../components/games/TermoBoard';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { formatDateBr } from '../utils/format';
 
 const GAME_LABELS: Record<string, string> = {
   chess: 'Xadrez',
@@ -76,6 +78,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [games, setGames] = useState<Game[]>([]);
   const [partner, setPartner] = useState<UserPublic | null>(null);
   const [activeGame, setActiveGame] = useState<GameDetail | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [sharedTermoIds, setSharedTermoIds] = useState<Record<string, boolean>>({});
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadList = useCallback(async () => {
@@ -163,18 +168,61 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
     return { activeCount, finishedCount, winsA, winsB, draws, byType };
   }, [games, partnerA, partnerB]);
 
-  const handleCreateGame = async (gameType: string) => {
+  const termoStreak = useMemo(() => {
+    const sample = games.find(
+      (g) => g.game_type === 'termo' && typeof g.state.streak === 'number',
+    );
+    return sample ? Number(sample.state.streak) : 0;
+  }, [games]);
+
+  const activeGames = useMemo(() => games.filter((g) => g.status === 'active'), [games]);
+  const finishedGames = useMemo(() => games.filter((g) => g.status !== 'active'), [games]);
+
+  const handleCreateGame = async (
+    gameType: string,
+    extraConfig?: Record<string, unknown>,
+  ) => {
     setError(null);
+    setStatusMsg(null);
     try {
+      const config =
+        extraConfig ?? (gameType === 'chess' ? { color_preference: 'white' } : {});
       const created = await api.createGame({
         game_type: gameType,
         mode: 'live',
-        config: gameType === 'chess' ? { color_preference: 'white' } : {},
+        config,
       });
       await loadList();
       await loadDetail(created.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao criar partida.');
+    }
+  };
+
+  const handleShareTermoResult = async (game: GameDetail) => {
+    const mode = game.state.mode === 'free' ? 'free' : 'daily';
+    const dailyDate = typeof game.state.daily_date === 'string' ? game.state.daily_date : null;
+    const guesses = (game.state.guesses as unknown[] | undefined) ?? [];
+    const maxAttempts = Number(game.state.max_attempts ?? 6);
+    const solved = game.termination_reason === 'termo_solved';
+    const score = solved ? `${guesses.length}/${maxAttempts}` : `X/${maxAttempts}`;
+    const shortDate = dailyDate ? formatDateBr(dailyDate).slice(0, 5) : '';
+    const body =
+      mode === 'daily' && shortDate
+        ? `Termo do Dia (${shortDate}) — ${score}`
+        : `Termo Livre — ${score}`;
+
+    setError(null);
+    try {
+      await api.createPost({
+        kind: 'note',
+        body,
+        send_to_widget: false,
+      });
+      setSharedTermoIds((prev) => ({ ...prev, [game.id]: true }));
+      setStatusMsg('Resultado publicado no Diário.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao publicar resultado.');
     }
   };
 
@@ -327,6 +375,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
     }
 
     if (activeGame.game_type === 'termo') {
+      const termoMode = activeGame.state.mode === 'free' ? 'free' : 'daily';
+      const dailyDate =
+        typeof activeGame.state.daily_date === 'string' ? activeGame.state.daily_date : null;
       const guesses =
         (activeGame.state.guesses as
           | { word: string; feedback: ('correct' | 'present' | 'absent')[]; by?: string }[]
@@ -339,11 +390,16 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
       return (
         <TermoBoard
+          mode={termoMode}
+          dailyDate={dailyDate}
           guesses={guesses}
           maxAttempts={maxAttempts}
           revealedWord={revealedWord}
           canMove={activeGame.status === 'active'}
+          isFinished={activeGame.status !== 'active'}
+          sharedToFeed={Boolean(sharedTermoIds[activeGame.id])}
           onSubmitWord={(word) => void handleSubmitMove({ word })}
+          onShareToFeed={() => void handleShareTermoResult(activeGame)}
         />
       );
     }
@@ -395,6 +451,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       </Text>
 
       <ErrorBanner message={error} />
+      <StatusBanner message={statusMsg} />
 
       {activeGame ? (
         <EditorialCard style={{ marginBottom: SPACING.xl }}>
@@ -498,9 +555,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                   {GAME_LABELS[typeKey]}
                 </Text>
                 <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
-                  {COOP_GAME_TYPES.has(typeKey)
-                    ? `${b.total} encerrada${b.total === 1 ? '' : 's'}`
-                    : `${b.winsA} – ${b.draws} – ${b.winsB}`}
+                  {typeKey === 'termo'
+                    ? `${b.total} encerrada${b.total === 1 ? '' : 's'} · sequência ${termoStreak}d`
+                    : COOP_GAME_TYPES.has(typeKey)
+                      ? `${b.total} encerrada${b.total === 1 ? '' : 's'}`
+                      : `${b.winsA} – ${b.draws} – ${b.winsB}`}
                 </Text>
               </View>
             );
@@ -513,15 +572,32 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           INICIAR NOVA PARTIDA
         </Text>
         <View style={[styles.row, { gap: SPACING.sm }]}>
-          {gameTypes.map((gt) => (
-            <EditorialButton
-              key={gt.game_type}
-              label={gt.display_name}
-              variant="secondary"
-              icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-              onPress={() => void handleCreateGame(gt.game_type)}
-            />
-          ))}
+          {gameTypes.map((gt) =>
+            gt.game_type === 'termo' ? (
+              <React.Fragment key={gt.game_type}>
+                <EditorialButton
+                  label="Termo do Dia"
+                  variant="primary"
+                  icon={<Plus size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() => void handleCreateGame('termo', { mode: 'daily' })}
+                />
+                <EditorialButton
+                  label="Termo Livre"
+                  variant="secondary"
+                  icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() => void handleCreateGame('termo', { mode: 'free' })}
+                />
+              </React.Fragment>
+            ) : (
+              <EditorialButton
+                key={gt.game_type}
+                label={gt.display_name}
+                variant="secondary"
+                icon={<Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                onPress={() => void handleCreateGame(gt.game_type)}
+              />
+            ),
+          )}
         </View>
       </EditorialCard>
 
@@ -532,40 +608,86 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           subtitle="Escolha um jogo acima para começar."
         />
       ) : (
-        games.map((g) => {
-          const isMyTurn = g.status === 'active' && g.turn_user_id === currentUser.id;
-          const statusLabel =
-            g.status === 'active'
-              ? COOP_GAME_TYPES.has(g.game_type)
-                ? 'Cooperativo'
-                : g.game_type === 'battleship' && g.state.phase === 'setup'
-                  ? 'Preparação'
-                  : isMyTurn
-                    ? 'Sua vez'
-                    : 'Vez do parceiro'
-              : STATUS_LABELS[g.status];
-          return (
-            <Pressable
-              key={g.id}
-              onPress={() => void loadDetail(g.id)}
-              style={{ marginBottom: SPACING.sm }}
-            >
-              <EditorialCard accentBorder={activeGame?.id === g.id}>
-                <View style={styles.rowBetween}>
-                  <View style={[styles.row, { gap: SPACING.sm }]}>
-                    <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
-                    <TagBadge label={statusLabel} tone={isMyTurn ? 'accent' : 'neutral'} />
-                  </View>
-                  {g.status === 'active' ? (
+        <>
+          {activeGames.map((g) => {
+            const isMyTurn = g.turn_user_id === currentUser.id;
+            const statusLabel = COOP_GAME_TYPES.has(g.game_type)
+              ? g.game_type === 'termo' && g.state.mode === 'daily'
+                ? 'Diário'
+                : 'Cooperativo'
+              : g.game_type === 'battleship' && g.state.phase === 'setup'
+                ? 'Preparação'
+                : isMyTurn
+                  ? 'Sua vez'
+                  : 'Vez do parceiro';
+            return (
+              <Pressable
+                key={g.id}
+                onPress={() => void loadDetail(g.id)}
+                style={{ marginBottom: SPACING.sm }}
+              >
+                <EditorialCard accentBorder={activeGame?.id === g.id}>
+                  <View style={styles.rowBetween}>
+                    <View style={[styles.row, { gap: SPACING.sm }]}>
+                      <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
+                      <TagBadge label={statusLabel} tone={isMyTurn ? 'accent' : 'neutral'} />
+                    </View>
                     <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
                       {g.mode === 'live' ? 'AO VIVO' : 'POR TURNO'}
                     </Text>
-                  ) : null}
+                  </View>
+                </EditorialCard>
+              </Pressable>
+            );
+          })}
+
+          {finishedGames.length > 0 ? (
+            <View style={{ marginTop: activeGames.length > 0 ? SPACING.md : 0 }}>
+              <EditorialButton
+                label={
+                  showHistory
+                    ? `Ocultar histórico (${finishedGames.length})`
+                    : `Ver histórico (${finishedGames.length})`
+                }
+                variant="secondary"
+                icon={
+                  showHistory ? (
+                    <ChevronUp size={16} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                  ) : (
+                    <ChevronDown size={16} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                  )
+                }
+                onPress={() => setShowHistory((v) => !v)}
+              />
+
+              {showHistory ? (
+                <View style={{ marginTop: SPACING.sm }}>
+                  {finishedGames.map((g) => (
+                    <Pressable
+                      key={g.id}
+                      onPress={() => void loadDetail(g.id)}
+                      style={{ marginBottom: SPACING.sm }}
+                    >
+                      <EditorialCard accentBorder={activeGame?.id === g.id}>
+                        <View style={styles.rowBetween}>
+                          <View style={[styles.row, { gap: SPACING.sm }]}>
+                            <TagBadge label={GAME_LABELS[g.game_type] ?? g.game_type} />
+                            <TagBadge label={STATUS_LABELS[g.status]} tone="neutral" />
+                          </View>
+                          {g.game_type === 'termo' && typeof g.state.daily_date === 'string' ? (
+                            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                              {formatDateBr(g.state.daily_date)}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </EditorialCard>
+                    </Pressable>
+                  ))}
                 </View>
-              </EditorialCard>
-            </Pressable>
-          );
-        })
+              ) : null}
+            </View>
+          ) : null}
+        </>
       )}
     </ScrollView>
   );

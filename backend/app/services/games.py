@@ -7,6 +7,7 @@ from typing import Any
 from app.db import utc_now_iso
 from app.errors import AppError
 from app.games import GAME_ENGINES, get_engine, list_engines
+from app.games.termo_engine import compute_daily_streak, termo_today_sp
 from app.repositories import games as games_repo
 from app.repositories import users as users_repo
 from app.schemas.games import (
@@ -31,9 +32,15 @@ def _to_move_response(row: dict[str, Any]) -> GameMoveResponse:
     )
 
 
+def _get_termo_streak(conn: sqlite3.Connection) -> int:
+    solved_dates = games_repo.list_termo_daily_solved_dates(conn)
+    return compute_daily_streak(solved_dates)
+
+
 def _to_game_response(
     row: dict[str, Any],
     viewer_user_id: str | None = None,
+    termo_streak: int | None = None,
 ) -> GameResponse:
     engine = get_engine(row["game_type"])
     players = json.loads(row["players_json"] or "{}")
@@ -45,6 +52,8 @@ def _to_game_response(
         players=players,
         viewer_user_id=viewer_user_id,
     )
+    if row["game_type"] == "termo" and termo_streak is not None:
+        public_state["streak"] = termo_streak
 
     return GameResponse(
         id=row["id"],
@@ -91,8 +100,16 @@ def list_games(
         offset=offset,
     )
     visible_rows = [r for r in rows if r["game_type"] in GAME_ENGINES]
+    termo_streak = (
+        _get_termo_streak(conn)
+        if any(r["game_type"] == "termo" for r in visible_rows)
+        else None
+    )
     return PaginatedGamesResponse(
-        items=[_to_game_response(r, viewer_user_id=viewer_user_id) for r in visible_rows],
+        items=[
+            _to_game_response(r, viewer_user_id=viewer_user_id, termo_streak=termo_streak)
+            for r in visible_rows
+        ],
         total=len(visible_rows) if len(visible_rows) != len(rows) else total,
         limit=limit,
         offset=offset,
@@ -115,6 +132,23 @@ def create_game(
             message="Os dois parceiros precisam existir para iniciar uma partida.",
         )
 
+    if engine.game_type == "termo":
+        termo_mode = str(payload.config.get("mode", "daily")).lower()
+        if termo_mode != "free":
+            raw_date = payload.config.get("daily_date")
+            daily_date = (
+                str(raw_date).strip()
+                if isinstance(raw_date, str) and raw_date.strip()
+                else termo_today_sp()
+            )
+            existing = games_repo.find_termo_daily_by_date(conn, daily_date)
+            if existing is not None:
+                return _to_game_response(
+                    existing,
+                    viewer_user_id=current_user["id"],
+                    termo_streak=_get_termo_streak(conn),
+                )
+
     initial = engine.create_initial_state(
         creator_id=current_user["id"],
         opponent_id=partner["id"],
@@ -129,7 +163,8 @@ def create_game(
         history=initial.history,
         turn_user_id=initial.turn_user_id,
     )
-    return _to_game_response(row, viewer_user_id=current_user["id"])
+    termo_streak = _get_termo_streak(conn) if engine.game_type == "termo" else None
+    return _to_game_response(row, viewer_user_id=current_user["id"], termo_streak=termo_streak)
 
 
 def get_game_detail(
@@ -141,7 +176,8 @@ def get_game_detail(
     if row is None:
         raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
     moves = games_repo.list_moves(conn, game_id)
-    base = _to_game_response(row, viewer_user_id=viewer_user_id)
+    termo_streak = _get_termo_streak(conn) if row["game_type"] == "termo" else None
+    base = _to_game_response(row, viewer_user_id=viewer_user_id, termo_streak=termo_streak)
     return GameDetailResponse(
         **base.model_dump(),
         moves=[_to_move_response(m) for m in moves],
@@ -198,8 +234,13 @@ def apply_move(
         termination_reason=result.termination_reason,
         now_iso=utc_now_iso(),
     )
+    termo_streak = _get_termo_streak(conn) if updated_game["game_type"] == "termo" else None
     return (
-        _to_game_response(updated_game, viewer_user_id=current_user["id"]),
+        _to_game_response(
+            updated_game,
+            viewer_user_id=current_user["id"],
+            termo_streak=termo_streak,
+        ),
         _to_move_response(move_row),
     )
 
@@ -238,4 +279,5 @@ def resign_game(
         winner_user_id=winner_id,
         termination_reason="resignation",
     )
-    return _to_game_response(updated, viewer_user_id=current_user["id"])
+    termo_streak = _get_termo_streak(conn) if updated["game_type"] == "termo" else None
+    return _to_game_response(updated, viewer_user_id=current_user["id"], termo_streak=termo_streak)

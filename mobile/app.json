@@ -33,6 +33,12 @@
       "expo-secure-store",
       "expo-image-picker",
       [
+        "expo-av",
+        {
+          "microphonePermission": "Permitir gravar notas de voz para o diário e cápsulas."
+        }
+      ],
+      [
         "react-native-android-widget",
         {
           "widgets": [

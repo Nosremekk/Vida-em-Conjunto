@@ -11,10 +11,13 @@ def _public_select_sql() -> str:
         SELECT c.id, c.author_id, c.title, c.teaser, c.kind, c.release_at,
                c.collection_id, c.opened_at, c.created_at, c.updated_at,
                c.is_unlocked, c.payload_text, c.payload_json, c.photo_upload_id,
+               c.audio_upload_id,
+               CASE WHEN c.is_unlocked = 1 THEN au.duration_sec ELSE NULL END AS audio_duration_sec,
                u.role AS author_role, u.display_name AS author_display_name,
                u.accent_color AS author_accent_color
         FROM v_time_capsules_public c
         JOIN users u ON u.id = c.author_id
+        LEFT JOIN audio_uploads au ON au.id = c.audio_upload_id
     """
 
 
@@ -47,6 +50,7 @@ def create_capsule(
     payload_text: str | None,
     payload_json: dict[str, Any] | list[Any] | None,
     photo_upload_id: str | None,
+    audio_upload_id: str | None = None,
     collection_id: str | None,
 ) -> dict[str, Any]:
     capsule_id = str(uuid.uuid4())
@@ -57,9 +61,9 @@ def create_capsule(
         """
         INSERT INTO time_capsules (
             id, author_id, title, teaser, kind, release_at,
-            payload_text, payload_json, photo_upload_id, collection_id
+            payload_text, payload_json, photo_upload_id, audio_upload_id, collection_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             capsule_id,
@@ -71,6 +75,7 @@ def create_capsule(
             payload_text,
             serialized_json,
             photo_upload_id,
+            audio_upload_id,
             collection_id,
         ),
     )

@@ -108,7 +108,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                         )
                         ws_state = (
                             games_service.get_game_detail(conn, game.id, viewer_user_id=None).state
-                            if game.game_type in ("battleship", "hangman")
+                            if game.game_type in ("battleship", "hangman", "drawguess")
                             else game.state
                         )
                 except AppError as exc:

@@ -20,6 +20,7 @@ class CapsuleCreateRequest(BaseModel):
     payload_text: str | None = Field(default=None, max_length=20000)
     payload_json: dict[str, Any] | list[Any] | None = None
     photo_upload_id: str | None = None
+    audio_upload_id: str | None = None
     collection_id: str | None = None
 
 
@@ -41,5 +42,8 @@ class CapsuleResponse(BaseModel):
     payload_json: dict[str, Any] | list[Any] | None = None
     photo_url: str | None = None
     photo_thumb_url: str | None = None
+    audio_upload_id: str | None = None
+    audio_url: str | None = None
+    audio_duration_sec: float | None = None
     created_at: str
     updated_at: str

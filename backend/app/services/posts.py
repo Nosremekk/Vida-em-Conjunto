@@ -29,6 +29,11 @@ def _avatar_thumb(upload_id: str | None) -> str | None:
 
 def _to_post_response(row: dict[str, Any]) -> PostResponse:
     photo_id = row.get("photo_upload_id")
+    audio_id = row.get("audio_upload_id")
+    raw_audio_dur = row.get("audio_duration_sec")
+    audio_duration_sec = (
+        float(raw_audio_dur) if (audio_id and raw_audio_dur is not None) else None
+    )
     return PostResponse(
         id=row["id"],
         author_id=row["author_id"],
@@ -41,7 +46,11 @@ def _to_post_response(row: dict[str, Any]) -> PostResponse:
         photo_upload_id=photo_id,
         photo_url=f"/api/v1/uploads/{photo_id}" if photo_id else None,
         photo_thumb_url=f"/api/v1/uploads/{photo_id}?thumb=true" if photo_id else None,
+        audio_upload_id=audio_id,
+        audio_url=f"/api/v1/audio/{audio_id}" if audio_id else None,
+        audio_duration_sec=audio_duration_sec,
         send_to_widget=bool(row["send_to_widget"]),
+        is_favorite=bool(row.get("is_favorite", 0)),
         taken_at=row["taken_at"],
         comments_count=int(row.get("comments_count") or 0),
         created_at=row["created_at"],
@@ -82,6 +91,7 @@ def list_posts(
     *,
     kind: str | None,
     author_role: str | None,
+    favorite: bool | None = None,
     limit: int,
     offset: int,
 ) -> PaginatedPostsResponse:
@@ -89,6 +99,7 @@ def list_posts(
         conn,
         kind=kind,
         author_role=author_role,
+        favorite=favorite,
         limit=limit,
         offset=offset,
     )
@@ -115,6 +126,7 @@ def create_post(
             kind=payload.kind,
             body=payload.body,
             photo_upload_id=payload.photo_upload_id,
+            audio_upload_id=payload.audio_upload_id,
             send_to_widget=payload.send_to_widget,
             taken_at=payload.taken_at,
             now_iso=now_iso,
@@ -123,7 +135,7 @@ def create_post(
         raise AppError(
             status_code=422,
             code="INVALID_REFERENCE",
-            message="Referência de foto (photo_upload_id) inválida.",
+            message="Referência de foto ou áudio inválida.",
         ) from exc
 
     widget_updated_at = now_iso if payload.send_to_widget else None
@@ -153,20 +165,27 @@ def update_post(
     if existing is None:
         raise AppError(status_code=404, code="POST_NOT_FOUND", message="Post não encontrado.")
 
-    if existing["author_id"] != current_user["id"]:
-        raise AppError(
-            status_code=403,
-            code="FORBIDDEN_POST_EDIT",
-            message="Apenas o autor pode editar este registro.",
-        )
-
     updates = payload.model_dump(exclude_unset=True)
+    is_author = existing["author_id"] == current_user["id"]
+    if not is_author:
+        disallowed = set(updates.keys()) - {"is_favorite"}
+        if disallowed:
+            raise AppError(
+                status_code=403,
+                code="FORBIDDEN_POST_EDIT",
+                message="Apenas o autor pode editar este registro.",
+            )
+
+    if "is_favorite" in updates and updates["is_favorite"] is None:
+        updates.pop("is_favorite")
+
+    content_changed = any(k != "is_favorite" for k in updates)
     effective_send = (
         bool(updates["send_to_widget"])
         if "send_to_widget" in updates and updates["send_to_widget"] is not None
         else bool(existing["send_to_widget"])
     )
-    should_refresh_widget = (
+    should_refresh_widget = content_changed and (
         updates.get("send_to_widget") is True
         or (effective_send and posts_repo.is_post_in_widget_state(conn, post_id))
     )
@@ -177,8 +196,8 @@ def update_post(
             conn,
             post_id=post_id,
             updates=updates,
-            author_id=current_user["id"],
-            author_role=current_user["role"],
+            author_id=existing["author_id"],
+            author_role=existing["author_role"],
             refresh_widget=should_refresh_widget,
             now_iso=now_iso,
         )

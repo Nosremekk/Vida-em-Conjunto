@@ -36,6 +36,14 @@ export interface UploadResponse {
   exif_date?: string | null;
 }
 
+export interface AudioUploadResponse {
+  id: string;
+  mime_type: string;
+  duration_sec: number;
+  size_bytes: number;
+  url: string;
+}
+
 export type CollectionKind =
   | 'movie'
   | 'series'
@@ -133,7 +141,11 @@ export interface Post {
   photo_upload_id: string | null;
   photo_url: string | null;
   photo_thumb_url: string | null;
+  audio_upload_id?: string | null;
+  audio_url?: string | null;
+  audio_duration_sec?: number | null;
   send_to_widget: boolean;
+  is_favorite: boolean;
   taken_at: string | null;
   comments_count: number;
   created_at: string;
@@ -180,6 +192,9 @@ export interface Capsule {
   payload_json: Record<string, unknown> | unknown[] | null;
   photo_url: string | null;
   photo_thumb_url: string | null;
+  audio_upload_id?: string | null;
+  audio_url?: string | null;
+  audio_duration_sec?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -393,4 +408,38 @@ export interface PhotoContextResponse {
   milestones: PhotoContextLink[];
   places: PhotoContextLink[];
   capsules: PhotoContextLink[];
+}
+
+export type CalendarCategory = 'viagem' | 'jantar' | 'show' | 'encontro' | 'outro';
+export type CalendarSource = 'event' | 'milestone' | 'capsule' | 'planner' | 'place';
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  event_date: string;
+  event_time: string | null;
+  category: CalendarCategory;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CalendarEntry {
+  id: string;
+  source: CalendarSource;
+  source_id: string;
+  title: string;
+  event_date: string;
+  event_time: string | null;
+  category: string;
+  notes: string | null;
+  editable: boolean;
+  is_locked?: boolean | null;
+  created_by?: string | null;
+}
+
+export interface CalendarResponse {
+  month: string;
+  items: CalendarEntry[];
 }

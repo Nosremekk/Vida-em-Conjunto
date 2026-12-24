@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -12,7 +13,9 @@ from app.config import Settings
 from app.db import cleanup_expired_refresh_tokens, get_db_connection, run_migrations
 from app.errors import AppError
 from app.repositories import users as users_repo
+from app.routers import audio as audio_router
 from app.routers import auth as auth_router
+from app.routers import calendar as calendar_router
 from app.routers import capsules as capsules_router
 from app.routers import checklist as checklist_router
 from app.routers import collections as collections_router
@@ -90,7 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "error": {
                     "code": "VALIDATION_ERROR",
                     "message": "Dados de entrada inválidos.",
-                    "details": {"errors": exc.errors()},
+                    "details": {"errors": jsonable_encoder(exc.errors())},
                 }
             },
         )
@@ -98,9 +101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router.router)
     app.include_router(auth_router.router)
     app.include_router(uploads_router.router)
+    app.include_router(audio_router.router)
     app.include_router(collections_router.router)
     app.include_router(posts_router.router)
     app.include_router(capsules_router.router)
+    app.include_router(calendar_router.router)
     app.include_router(retrospectives_router.router)
     app.include_router(milestones_router.router)
     app.include_router(places_router.router)

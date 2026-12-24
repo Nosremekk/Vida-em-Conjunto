@@ -2,7 +2,11 @@ import { Platform } from 'react-native';
 
 import { storage } from '../utils/storage';
 import {
+  AudioUploadResponse,
   AuthTokenResponse,
+  CalendarCategory,
+  CalendarEvent,
+  CalendarResponse,
   Capsule,
   CapsuleKind,
   ChecklistItem,
@@ -321,10 +325,76 @@ class ApiClient {
     });
   }
 
+  async uploadAudio(
+    uri: string,
+    mimeType: string,
+    durationSec: number,
+    options?: { base64?: string | null },
+  ): Promise<AudioUploadResponse> {
+    const cleanMime = (mimeType || 'audio/webm').split(';', 1)[0].trim().toLowerCase();
+    const ext = cleanMime.includes('mp4')
+      ? 'mp4'
+      : cleanMime.includes('m4a')
+        ? 'm4a'
+        : cleanMime.includes('ogg')
+          ? 'ogg'
+          : cleanMime.includes('wav')
+            ? 'wav'
+            : cleanMime.includes('mpeg')
+              ? 'mp3'
+              : cleanMime.includes('aac')
+                ? 'aac'
+                : 'webm';
+    const fileName = `nota.${ext}`;
+    const formData = new FormData();
+    formData.append('duration_sec', String(durationSec));
+
+    if (Platform.OS === 'web') {
+      const blobRes = await fetch(uri);
+      const blob = await blobRes.blob();
+      formData.append('file', blob, fileName);
+      return this.request<AudioUploadResponse>('/api/v1/audio', {
+        method: 'POST',
+        body: formData,
+      });
+    }
+
+    formData.append('file', {
+      uri,
+      name: fileName,
+      type: cleanMime,
+    } as unknown as Blob);
+
+    try {
+      return await this.request<AudioUploadResponse>('/api/v1/audio', {
+        method: 'POST',
+        body: formData,
+      });
+    } catch (err) {
+      if (!(err instanceof ApiError) && options?.base64) {
+        return this.request<AudioUploadResponse>('/api/v1/audio/base64', {
+          method: 'POST',
+          body: JSON.stringify({
+            data_base64: options.base64,
+            mime_type: cleanMime,
+            duration_sec: durationSec,
+          }),
+        });
+      }
+      throw err;
+    }
+  }
+
   // ---- Posts & Widget ----
-  listPosts(params?: { kind?: PostKind; limit?: number; offset?: number }): Promise<PaginatedResponse<Post>> {
+  listPosts(params?: {
+    kind?: PostKind;
+    favorite?: boolean;
+    limit?: number;
+    offset?: number;
+  }): Promise<PaginatedResponse<Post>> {
     const query = new URLSearchParams();
     if (params?.kind) query.set('kind', params.kind);
+    if (params?.favorite !== undefined) query.set('favorite', params.favorite ? '1' : '0');
     if (params?.limit) query.set('limit', String(params.limit));
     if (params?.offset) query.set('offset', String(params.offset));
     const qs = query.toString();
@@ -335,6 +405,7 @@ class ApiClient {
     kind: PostKind;
     body: string;
     photo_upload_id?: string | null;
+    audio_upload_id?: string | null;
     send_to_widget?: boolean;
   }): Promise<Post> {
     return this.request<Post>('/api/v1/posts', {
@@ -458,6 +529,7 @@ class ApiClient {
     release_at: string;
     payload_text?: string | null;
     photo_upload_id?: string | null;
+    audio_upload_id?: string | null;
   }): Promise<Capsule> {
     return this.request<Capsule>('/api/v1/capsules', {
       method: 'POST',
@@ -623,6 +695,7 @@ class ApiClient {
     payload: Partial<{
       body: string;
       send_to_widget: boolean;
+      is_favorite: boolean;
     }>,
   ): Promise<Post> {
     return this.request<Post>(`/api/v1/posts/${postId}`, {
@@ -743,6 +816,48 @@ class ApiClient {
 
   getPhotoContext(photoId: string): Promise<PhotoContextResponse> {
     return this.request<PhotoContextResponse>(`/api/v1/photos/${photoId}/context`);
+  }
+
+  // ---- Calendar ----
+  getCalendar(month: string): Promise<CalendarResponse> {
+    return this.request<CalendarResponse>(
+      `/api/v1/calendar?month=${encodeURIComponent(month)}`,
+    );
+  }
+
+  createCalendarEvent(payload: {
+    title: string;
+    event_date: string;
+    event_time?: string | null;
+    category: CalendarCategory;
+    notes?: string | null;
+  }): Promise<CalendarEvent> {
+    return this.request<CalendarEvent>('/api/v1/calendar/events', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateCalendarEvent(
+    eventId: string,
+    payload: Partial<{
+      title: string;
+      event_date: string;
+      event_time: string | null;
+      category: CalendarCategory;
+      notes: string | null;
+    }>,
+  ): Promise<CalendarEvent> {
+    return this.request<CalendarEvent>(`/api/v1/calendar/events/${eventId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteCalendarEvent(eventId: string): Promise<void> {
+    return this.request<void>(`/api/v1/calendar/events/${eventId}`, {
+      method: 'DELETE',
+    });
   }
 
   // ---- Year Book HTML ----

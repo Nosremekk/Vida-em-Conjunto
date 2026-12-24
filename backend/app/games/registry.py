@@ -6,6 +6,7 @@ from app.games.battleship_engine import BattleshipEngine
 from app.games.checkers_engine import CheckersEngine
 from app.games.chess_engine import ChessEngine
 from app.games.crossword_engine import CrosswordEngine
+from app.games.drawguess_engine import DrawGuessEngine
 from app.games.hangman_engine import HangmanEngine
 from app.games.quiz_engine import QuizEngine
 from app.games.stop_engine import StopEngine
@@ -47,3 +48,4 @@ register_engine(BattleshipEngine())
 register_engine(HangmanEngine())
 register_engine(CrosswordEngine())
 register_engine(StopEngine())
+register_engine(DrawGuessEngine())

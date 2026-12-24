@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 
 PostKind = Literal["diary", "note"]
 PartnerRole = Literal["partner_a", "partner_b"]
@@ -12,13 +12,23 @@ DevicePlatform = Literal["android", "ios", "web"]
 
 class PostCreateRequest(BaseModel):
     kind: PostKind = "diary"
-    body: str = Field(min_length=1, max_length=10000)
+    body: str = Field(default="", max_length=10000)
     photo_upload_id: str | None = None
+    audio_upload_id: str | None = None
     send_to_widget: bool = Field(
         default=False,
         validation_alias=AliasChoices("send_to_widget", "enviar_para_widget"),
     )
     taken_at: str | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="after")
+    def validate_body_or_audio(self) -> PostCreateRequest:
+        if not self.body.strip():
+            if self.audio_upload_id:
+                self.body = "Nota de voz"
+            else:
+                raise ValueError("Informe o texto do registro ou anexe uma nota de voz.")
+        return self
 
 
 class PostUpdateRequest(BaseModel):
@@ -29,6 +39,7 @@ class PostUpdateRequest(BaseModel):
         validation_alias=AliasChoices("send_to_widget", "enviar_para_widget"),
     )
     taken_at: str | None = Field(default=None, max_length=40)
+    is_favorite: bool | None = None
 
 
 class PostCommentCreateRequest(BaseModel):
@@ -60,7 +71,11 @@ class PostResponse(BaseModel):
     photo_upload_id: str | None = None
     photo_url: str | None = None
     photo_thumb_url: str | None = None
+    audio_upload_id: str | None = None
+    audio_url: str | None = None
+    audio_duration_sec: float | None = None
     send_to_widget: bool
+    is_favorite: bool = False
     taken_at: str | None = None
     comments_count: int = 0
     created_at: str

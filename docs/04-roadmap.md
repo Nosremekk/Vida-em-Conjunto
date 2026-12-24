@@ -1,103 +1,63 @@
 # 04 — Roadmap de Implementação
 
-A implementação segue fases **pequenas, independentes e testáveis**. Cada fase só é considerada concluída quando seus critérios de aceitação e verificações automatizadas passarem.
+Este documento registra a evolução real do **Diário — Vida em Conjunto** entre as Fases 1 e 14.
 
 ---
 
-## Fase 1 — Infraestrutura, Setup e Autenticação
-
-**Escopo:**
-- Estrutura inicial de `backend/`, `mobile/`, `scripts/`.
-- `compose.yaml`, `Caddyfile`, `.env.example`, `.gitignore`.
-- Conexão SQLite em modo WAL com execução automática de `migrations/001_initial.sql`.
-- Seed idempotente dos 2 usuários (`partner_a` e `partner_b`) a partir de variáveis de ambiente.
-- Endpoints: `/health`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/me`, `/couple`.
-- Setup do tema base no `mobile/src/theme/` conforme `docs/05-design-system.md`.
-
-**Verificação de saída:**
-- `docker compose up -d` (ou `podman compose up -d`) sobe `api` e `caddy` saudáveis.
-- `pytest` cobre login válido/inválido, rotação de refresh token, bloqueio de terceiro usuário no banco (`trg_users_max_two`).
-- Consumo de RAM medido `< 300 MB` em idle.
+## Fases 1 a 6 — Fundação, Núcleo Editorial e Primeiro Jogo
+- **Fase 1 — Infraestrutura, Setup e Autenticação:** estrutura `backend/`, `mobile/`, `scripts/`, `compose.yaml`, `Caddyfile`, `.env.example`, SQLite em modo WAL com migração `001_initial.sql`, limite estrito de 2 usuários (`trg_users_max_two`), Argon2id, JWT, refresh rotativo e tema claro base **Papel e Tinta**.
+- **Fase 2 — Uploads (`Pillow`), Coleções Dinâmicas e Planejador:** `POST /api/v1/uploads` (WebP, thumbnail e strip de EXIF), CRUD de `collections` e `collection_items`, `v_collection_item_stats`, histórico `collection_item_history` e endpoint `/planner` com bloqueio `403` para edição cruzada de notas/resenhas.
+- **Fase 3 — Feed, Recados e WebSocket Base:** endpoints de `posts` (`diary` e `note`), `post_comments`, `widget_state` e WebSocket `/ws/v1` com eventos `post.created` e `widget.updated`.
+- **Fase 4 — Cápsula do Tempo:** endpoints `/api/v1/capsules` apoiados na view `v_time_capsules_public` e trava `403 CAPSULE_LOCKED` no acesso direto a uploads lacrados.
+- **Fase 5 — Retrospectivas Configuráveis:** endpoint `GET /api/v1/retrospectives` (`weekly`, `monthly`, `semiannual`, `annual`, `custom`) com top notas e maiores divergências.
+- **Fase 6 — Arquitetura Plugável de Jogos e Xadrez:** migração `002_pluggable_games.sql`, interface `GameEngine`, registro `GAME_ENGINES` e primeiro motor oficial (`chess` com `python-chess`, FEN/PGN e suporte em tempo real via WebSocket).
 
 ---
 
-## Fase 2 — Uploads Locais (`Pillow`) + Coleções Dinâmicas e Planejador
-
-**Escopo:**
-- Pipeline de upload seguro em `POST /api/v1/uploads` (validação real com `Pillow`, remoção de EXIF, WebP principal + miniatura).
-- CRUD completo de `collections` e `collection_items` com validação de `metadata_json`.
-- View `v_collection_item_stats` (`rating_avg`, `rating_diff`) e histórico em `collection_item_history`.
-- Endpoint `/planner` (fichinhas planejadas e em andamento).
-- Telas Web/Android: estante de coleções, ficha catalográfica do item (estilo editorial, notas lado a lado dos parceiros, resenhas) e planejador.
-
-**Verificação de saída:**
-- Testes `pytest` validam rejeição de arquivo malicioso/não-imagem, criação de coleções livres (ex.: "Melhores piadas do mês"), cálculo correto de média/divergência e log de histórico.
-- Telas revisadas contra `docs/05-design-system.md` (zero emojis, zero gradientes, tipografia correta).
+## Fases 7 a 10 — Widgets Nativos, Expansão de Jogos e Cadernos do Casal
+- **Fase 7 — Widgets Nativos Android, Backup e Deploy:** `CoupleNoteWidget` e `MilestonesWidget` (`react-native-android-widget`), suporte opcional a push/notificações `ntfy` self-hosted, `scripts/backup.sh` (backup atômico WAL + uploads) e pipeline de deploy.
+- **Fase 8 — Novos Jogos e Polimento de Turnos:** adição de motores plugáveis ao `GAME_ENGINES`: `tictactoe` (Jogo da Velha), `checkers` (Dama), `quiz` (Quiz com resposta secreta), `sudoku` (cooperativo com modo lápis, desfazer e dicas), `termo` (cooperativo, diário e livre) e `battleship` (Batalha Naval com ocultação de frota). *(O arquivo `connect4_engine.py` permaneceu fora do registro oficial.)*
+- **Fase 9 — Datas e Marcos e Caderno de Lugares:** migração `003_milestones_and_places.sql` (`milestones`, `places`, `v_place_stats`) e telas dedicadas de Marcos e Lugares.
+- **Fase 10 — Lista Compartilhada, Busca Global, Rabiscos e Status do Dia:** migração `004_checklist.sql` (`checklist_items` com tempo real `checklist.updated`), migração `005_status_note.sql` (`users.status_note` e `status_updated_at`), busca unificada (`GET /api/v1/search`), caderno de desenho livre (**Rabisco**) no Feed, lembrete **"Neste dia"** (`GET /api/v1/feed/on-this-day`), `forca` (`hangman`), **Palavras Cruzadas** (`crossword`) e suporte a cache leve offline.
 
 ---
 
-## Fase 3 — Feed, Diário, Recados e WebSocket Base
-
-**Escopo:**
-- Endpoints de `posts` (`diary` e `note`), `post_comments` e atualização de `widget_state` quando `send_to_widget = true`.
-- Gerenciador WebSocket (`/ws/v1`) com autenticação JWT e eventos `post.created` e `widget.updated`.
-- Telas Web/Android: feed fotográfico editorial (estilo diário/revista), compositor rápido de recado com toggle "Enviar para widget" e comentários.
-
-**Verificação de saída:**
-- Criar recado com `send_to_widget = true` atualiza `GET /api/v1/widget/latest` e entrega evento `widget.updated` em tempo real para o segundo cliente conectado.
+## Fase 11 — OTA (`expo-updates`), Release Automatizado e Refinos de Jogos
+- Integração do `expo-updates` para entregas OTA no branch `preview` sem rebuild desnecessário do APK.
+- Script unificado `scripts/deploy-release.sh` (testes, `ruff`, `tsc`, export Expo Web, sync, API e OTA opcional).
+- Grades densas e tabuleiro responsivo em **Palavras Cruzadas** (`5x5`, `7x7` e `9x9`).
+- Reorganização do hub de jogos com separação entre Jogos do Dia (com sequência), Cooperativos e Competitivos.
 
 ---
 
-## Fase 4 — Cápsula do Tempo
-
-**Escopo:**
-- Endpoints `/api/v1/capsules` usando exclusivamente `v_time_capsules_public`.
-- Trava explícita em `GET /api/v1/uploads/{id}` retornando `403` para fotos de cápsulas lacradas.
-- Telas Web/Android: formulário de lacre de cápsula, grade de cápsulas com contagem regressiva monoespaçada e ritual de abertura após `release_at`.
-
-**Verificação de saída:**
-- Testes de segurança dedicados comprovam que:
-  1. Antes de `release_at`, nenhum endpoint retorna `payload_text`, `payload_json` ou `photo_url`.
-  2. Acesso direto ao `upload_id` da foto lacrada retorna `403 Forbidden`.
-  3. Após `release_at`, conteúdo é liberado corretamente e `opened_at` é registrado.
+## Fase 12 — Álbum de Fotos, EXIF e Modo Slide
+- Migração `006_photos.sql` criando `photos` com backfill idempotente de fotos e rabiscos do Diário e de Lugares.
+- Extração de data original via EXIF no `Pillow` (`exif_date`) antes da remoção de metadados sensíveis.
+- Fallback de upload em base64 (`POST /api/v1/uploads/base64`) e uso de `expo-file-system` para confiabilidade no Android.
+- Endpoints `/api/v1/photos`, `/api/v1/photos/memories` e `/api/v1/photos/{photo_id}/context` (**"Nesse mesmo dia"** cruzando diário, marcos, lugares e cápsulas).
+- Sincronização em tempo real via evento `photos.updated`.
 
 ---
 
-## Fase 5 — Retrospectivas e Rankings Configuráveis
-
-**Escopo:**
-- Endpoint `GET /api/v1/retrospectives` com períodos `weekly`, `monthly`, `semiannual`, `annual` e `custom`.
-- Agregações de itens concluídos, rankings por categoria/coleção (ex.: top piadas do mês/ano), notas mais altas e maiores divergências entre `partner_a` e `partner_b`.
-- Tela editorial estilo "edição/revista do período" com tipografia serifada e indicadores monoespaçados.
-
-**Verificação de saída:**
-- Testes `pytest` com dataset sintético validam cálculos de cada tipo de período, filtros por coleção e ordenação de divergências.
+## Fase 13 — Polimento Papel e Tinta, Favoritos, Edições e Stop
+- Migração `007_favorites.sql` adicionando `is_favorite` em `photos` e `collection_items` (com recriação de `v_collection_item_stats` e endpoint `GET /api/v1/items/favorites`).
+- Resumo ampliado em **Edições** (fotos, marcos e timeline semanal) e exportação imprimível do **Caderno do Ano** (`GET /api/v1/retrospectives/year-book/{year}`).
+- Assets oficiais **Papel e Tinta** (`icon.png`, `adaptive-icon.png`, `splash.png`) e alinhamento rigoroso de filtros e barras de busca (`height: 34`).
+- Adição do jogo **Stop** (`stop`) síncrono em tempo real via WebSocket com categorias customizáveis e conferência interativa.
+- Correção de fuso horário em datas civis `YYYY-MM-DD`.
 
 ---
 
-## Fase 6 — Joguinhos (Arquitetura Plugável + Xadrez como 1º motor)
-
-**Escopo:**
-- Migração `002_pluggable_games.sql` evoluindo `games` e `game_moves` para armazenamento genérico (`game_type`, `players_json`, `state_json`, `history_json`).
-- Interface base `GameEngine` (`create_initial_state`, `validate_and_apply_move`, `get_public_state`, `check_status`) e registro `GAME_ENGINES` mapeando `game_type` -> motor.
-- Primeiro motor registrado: `"chess"` com `python-chess` encapsulando `FEN`/`PGN`, validação de lances, xeque-mate, empate e desistência.
-- Endpoints genéricos `/api/v1/games/types`, `/api/v1/games`, `/api/v1/games/{game_id}/moves`, `/api/v1/games/{game_id}/resign` + eventos WebSocket `game.subscribe`, `game.move`, `game.moved`, `game.finished`.
-- Tela do tabuleiro minimalista (paleta papel/madeira fosca/tinta conforme design system), lista de lances em monoespaçada (SAN) e alternância entre partidas ao vivo e por turno.
-
-**Verificação de saída:**
-- Testes `pytest` validam registro de motores (`GAME_ENGINES`), rejeição de `game_type` desconhecido, rejeição de lances ilegais e turno incorreto no xadrez, persistência de `state_json` (`FEN`/`PGN`) e encerramento correto em xeque-mate e desistência.
+## Fase 14 — Notas de Voz, Agenda Unificada, Favoritos no Diário e Desenho e Adivinha *(em finalização)*
+- **Notas de voz (`008_audio_notes.sql`):** tabela `audio_uploads`, endpoints `POST /api/v1/audio`, `POST /api/v1/audio/base64` e `GET /api/v1/audio/{audio_id}`, suporte em `posts` e `time_capsules`, e mascaramento de `audio_upload_id` em `v_time_capsules_public` com bloqueio `403 CAPSULE_LOCKED`. Integração nativa com `expo-av` (requer novo `eas build` Android para ativar permissão de microfone e módulo nativo).
+- **Agenda unificada (`009_calendar_events.sql`):** tabela `calendar_events`, endpoints `/api/v1/calendar` e `/api/v1/calendar/events` mesclando compromissos próprios com marcos, cápsulas, planejador e lugares, e evento WebSocket `calendar.updated`.
+- **Favoritos no Diário (`010_post_favorites.sql`):** coluna `is_favorite` em `posts` com filtro `?favorite=` em `GET /api/v1/posts`.
+- **11º jogo oficial (`drawguess` — Desenho e Adivinha):** motor registrado em `GAME_ENGINES` com ocultação da palavra secreta em `GET /api/v1/games/{game_id}` e no WebSocket `game.moved`.
+- **Status do dia com expiração diária:** regra de expiração diária para `users.status_note` / `status_updated_at` no fuso `America/Sao_Paulo`.
+- **Alinhamento documental:** atualização completa de `docs/01` a `docs/05` e `README.md`.
 
 ---
 
-## Fase 7 — Widgets Nativos Android, Backup e Polimento de Deploy
-
-**Escopo:**
-- Implementação de `mobile/src/widgets/` com `react-native-android-widget` (widget de recado e widget de foto recente, estética editorial de papel & tinta).
-- Registro opcional de push token (`EXPO_PUSH_ENABLED`) + fallback de polling e refresh manual.
-- Build de APK Android (EAS ou local) e validação em rede Tailscale/VPN.
-- `scripts/backup.sh` (backup atômico do SQLite + tar dos uploads) e teste de restauração limpa.
-- Revisão final para futura publicação open-source (garantir ausência de segredos/IPs pessoais e atualizar `README.md`).
-
-**Verificação de saída:**
-- Widget exibe recado/foto enviados pelo parceiro na tela inicial do Android e sobrevive a perda temporária de VPN (cache local).
-- Restauração de backup recupera 100% do banco e das imagens sem erros em `PRAGMA integrity_check`.
+## Próximos Passos Planejados (Pós-Fase 14)
+- Novo build nativo Android (`eas build --profile preview --platform android`) para habilitar `expo-av` e permissão de microfone no APK.
+- Avaliação de futura extensão iOS (WidgetKit) consumindo o mesmo contrato `/api/v1/widget/latest`.

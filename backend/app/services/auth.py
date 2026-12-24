@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.db import utc_now_iso
@@ -18,10 +19,36 @@ from app.security import (
     verify_password,
 )
 
+SAO_PAULO_TZ = ZoneInfo("America/Sao_Paulo")
+
+
+def _active_daily_status(
+    status_note: str | None,
+    status_updated_at: str | None,
+) -> tuple[str | None, str | None]:
+    """Retorna o status apenas se tiver sido atualizado hoje no fuso America/Sao_Paulo."""
+    if not status_note or not status_updated_at:
+        return None, None
+    try:
+        parsed = datetime.fromisoformat(status_updated_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None, None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    updated_local_date = parsed.astimezone(SAO_PAULO_TZ).date().isoformat()
+    today_local_date = datetime.now(SAO_PAULO_TZ).date().isoformat()
+    if updated_local_date != today_local_date:
+        return None, None
+    return status_note, status_updated_at
+
 
 def to_user_public(row: dict[str, Any]) -> UserPublic:
     avatar_id = row.get("avatar_upload_id")
     avatar_url = f"/api/v1/uploads/{avatar_id}?thumb=true" if avatar_id else None
+    status_note, status_updated_at = _active_daily_status(
+        row.get("status_note"),
+        row.get("status_updated_at"),
+    )
     return UserPublic(
         id=row["id"],
         role=row["role"],
@@ -29,8 +56,8 @@ def to_user_public(row: dict[str, Any]) -> UserPublic:
         display_name=row["display_name"],
         accent_color=row["accent_color"],
         avatar_url=avatar_url,
-        status_note=row.get("status_note"),
-        status_updated_at=row.get("status_updated_at"),
+        status_note=status_note,
+        status_updated_at=status_updated_at,
     )
 
 

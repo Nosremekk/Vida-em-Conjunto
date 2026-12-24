@@ -45,11 +45,18 @@ def _to_capsule_response(row: dict[str, Any], now_utc: datetime) -> CapsuleRespo
         photo_id = row.get("photo_upload_id")
         photo_url = f"/api/v1/uploads/{photo_id}" if photo_id else None
         photo_thumb_url = f"/api/v1/uploads/{photo_id}?thumb=true" if photo_id else None
+        audio_id = row.get("audio_upload_id")
+        audio_url = f"/api/v1/audio/{audio_id}" if audio_id else None
+        raw_dur = row.get("audio_duration_sec")
+        audio_duration_sec = float(raw_dur) if (audio_id and raw_dur is not None) else None
     else:
         payload_text = None
         payload_json = None
         photo_url = None
         photo_thumb_url = None
+        audio_id = None
+        audio_url = None
+        audio_duration_sec = None
 
     return CapsuleResponse(
         id=row["id"],
@@ -69,6 +76,9 @@ def _to_capsule_response(row: dict[str, Any], now_utc: datetime) -> CapsuleRespo
         payload_json=payload_json,
         photo_url=photo_url,
         photo_thumb_url=photo_thumb_url,
+        audio_upload_id=audio_id,
+        audio_url=audio_url,
+        audio_duration_sec=audio_duration_sec,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -114,6 +124,7 @@ def create_capsule(
             payload_text=payload.payload_text,
             payload_json=payload.payload_json,
             photo_upload_id=payload.photo_upload_id,
+            audio_upload_id=payload.audio_upload_id,
             collection_id=payload.collection_id,
         )
     except sqlite3.IntegrityError as exc:

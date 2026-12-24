@@ -1,8 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Updates from 'expo-updates';
-import { Camera, Check, LogOut, RefreshCw } from 'lucide-react-native';
+import { Camera, Check } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { UserPublic } from '../api/types';
@@ -16,7 +16,7 @@ import {
   StatusBanner,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
-import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 
 export function ProfileScreen({
   currentUser,
@@ -31,7 +31,6 @@ export function ProfileScreen({
   const [displayName, setDisplayName] = useState(currentUser.display_name);
   const [statusNote, setStatusNote] = useState(currentUser.status_note ?? '');
   const [saving, setSaving] = useState(false);
-  const [savingStatus, setSavingStatus] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +38,8 @@ export function ProfileScreen({
 
   const partnerColor =
     currentUser.role === 'partner_a' ? colors.partnerA : colors.partnerB;
+  const appVersion = Platform.OS !== 'web' ? Updates.runtimeVersion ?? '0.1.0' : '0.1.0';
+  const showClearStatus = Boolean(statusNote.trim() || currentUser.status_note);
 
   const handlePickAvatar = async () => {
     setError(null);
@@ -58,13 +59,13 @@ export function ProfileScreen({
       onUserUpdated(updated);
       setSuccess('Foto de perfil atualizada.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar avatar.');
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar foto.');
     } finally {
       setUploadingAvatar(false);
     }
   };
 
-  const handleSaveName = async () => {
+  const handleSave = async () => {
     if (!displayName.trim()) {
       setError('O nome exibido não pode ficar vazio.');
       return;
@@ -73,11 +74,36 @@ export function ProfileScreen({
     setError(null);
     setSuccess(null);
     try {
-      const updated = await api.updateMe({ display_name: displayName.trim() });
+      const updated = await api.updateMe({
+        display_name: displayName.trim(),
+        status_note: statusNote.trim() || null,
+      });
+      setDisplayName(updated.display_name);
+      setStatusNote(updated.status_note ?? '');
       onUserUpdated(updated);
       setSuccess('Perfil salvo.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar perfil.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearStatus = async () => {
+    setError(null);
+    setSuccess(null);
+    setStatusNote('');
+    if (!currentUser.status_note) return;
+
+    setSaving(true);
+    try {
+      const updated = await api.updateMe({ status_note: null });
+      setStatusNote(updated.status_note ?? '');
+      onUserUpdated(updated);
+      setSuccess('Status de hoje removido.');
+    } catch (err) {
+      setStatusNote(currentUser.status_note ?? '');
+      setError(err instanceof ApiError ? err.message : 'Erro ao limpar status.');
     } finally {
       setSaving(false);
     }
@@ -94,30 +120,13 @@ export function ProfileScreen({
         setSuccess('O aplicativo já está na versão mais recente.');
         return;
       }
-      setSuccess('Atualização encontrada. Baixando e reiniciando...');
+      setSuccess('Atualização encontrada. Baixando...');
       await Updates.fetchUpdateAsync();
       await Updates.reloadAsync();
     } catch {
       setError('Não foi possível verificar atualizações agora.');
     } finally {
       setCheckingUpdate(false);
-    }
-  };
-
-  const handleSaveStatus = async (nextValue?: string | null) => {
-    setSavingStatus(true);
-    setError(null);
-    setSuccess(null);
-    const val = nextValue !== undefined ? nextValue : statusNote.trim();
-    try {
-      const updated = await api.updateMe({ status_note: val || null });
-      setStatusNote(updated.status_note ?? '');
-      onUserUpdated(updated);
-      setSuccess(updated.status_note ? 'Status do dia atualizado.' : 'Status do dia limpo.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar status.');
-    } finally {
-      setSavingStatus(false);
     }
   };
 
@@ -132,31 +141,46 @@ export function ProfileScreen({
 
       <EditorialCard>
         <View style={styles.avatarRow}>
-          <AvatarBadge
-            name={currentUser.display_name}
-            avatarUrl={currentUser.avatar_url}
-            accentColor={partnerColor}
-            size={64}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary }]}>
+          <Pressable
+            onPress={() => void handlePickAvatar()}
+            disabled={uploadingAvatar}
+            style={({ pressed }) => [styles.avatarTouch, { opacity: pressed ? 0.8 : 1 }]}
+            accessibilityLabel="Alterar foto de perfil"
+          >
+            <AvatarBadge
+              name={currentUser.display_name}
+              avatarUrl={currentUser.avatar_url}
+              accentColor={partnerColor}
+              size={64}
+            />
+            <View
+              style={[
+                styles.cameraBadge,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Camera size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+            </View>
+          </Pressable>
+
+          <View style={styles.identityCol}>
+            <Text style={[TYPOGRAPHY.title, { color: colors.textPrimary }]} numberOfLines={1}>
               {currentUser.display_name}
             </Text>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, marginTop: 2 }]}>
               @{currentUser.username} ·{' '}
               {currentUser.role === 'partner_a' ? 'PARCEIRO A' : 'PARCEIRO B'}
             </Text>
+            <Pressable
+              onPress={() => void handlePickAvatar()}
+              disabled={uploadingAvatar}
+              style={styles.changePhotoLink}
+            >
+              <Text style={[TYPOGRAPHY.bodyUi, styles.subtleLink, { color: colors.textMuted }]}>
+                {uploadingAvatar ? 'Enviando foto...' : 'Alterar foto'}
+              </Text>
+            </Pressable>
           </View>
-        </View>
-
-        <View style={{ marginTop: SPACING.md }}>
-          <EditorialButton
-            label={uploadingAvatar ? 'Enviando foto...' : 'Alterar foto de avatar'}
-            variant="secondary"
-            disabled={uploadingAvatar}
-            icon={<Camera size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-            onPress={() => void handlePickAvatar()}
-          />
         </View>
 
         <HairlineDivider style={{ marginVertical: SPACING.lg }} />
@@ -168,72 +192,60 @@ export function ProfileScreen({
           placeholder=""
         />
 
+        <View style={styles.fieldGroup}>
+          <View style={styles.labelRow}>
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+              STATUS DE HOJE
+            </Text>
+            {showClearStatus ? (
+              <Pressable onPress={() => void handleClearStatus()} disabled={saving}>
+                <Text style={[TYPOGRAPHY.label, styles.clearLink, { color: colors.textMuted }]}>
+                  Limpar
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <TextInput
+            value={statusNote}
+            onChangeText={(text) => setStatusNote(text.slice(0, 24))}
+            maxLength={24}
+            placeholder=""
+            placeholderTextColor={colors.textMuted}
+            style={[
+              TYPOGRAPHY.bodyUi,
+              styles.input,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+                color: colors.textPrimary,
+              },
+            ]}
+          />
+        </View>
+
         <EditorialButton
-          label={saving ? 'Salvando...' : 'Salvar alterações'}
+          label={saving ? 'Salvando...' : 'Salvar'}
           disabled={saving}
           icon={<Check size={16} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />}
-          onPress={() => void handleSaveName()}
+          onPress={() => void handleSave()}
         />
-
-        <HairlineDivider style={{ marginVertical: SPACING.lg }} />
-
-        <EditorialInput
-          label="Status do dia (até 24 caracteres)"
-          value={statusNote}
-          onChangeText={(t) => setStatusNote(t.slice(0, 24))}
-          maxLength={24}
-          placeholder=""
-        />
-        <View style={{ flexDirection: 'row', gap: SPACING.sm, flexWrap: 'wrap' }}>
-          <EditorialButton
-            label={savingStatus ? 'Salvando...' : 'Salvar status'}
-            disabled={savingStatus}
-            onPress={() => void handleSaveStatus()}
-          />
-          {statusNote || currentUser.status_note ? (
-            <EditorialButton
-              label="Limpar"
-              variant="secondary"
-              disabled={savingStatus}
-              onPress={() => void handleSaveStatus('')}
-            />
-          ) : null}
-        </View>
       </EditorialCard>
 
-      {Platform.OS !== 'web' ? (
-        <EditorialCard style={{ marginTop: SPACING.lg }}>
-          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
-            VERSÃO E ATUALIZAÇÕES
-          </Text>
-          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, marginTop: 6 }]}>
-            RUNTIME: {Updates.runtimeVersion ?? '0.1.0'} · CANAL: {Updates.channel ?? 'local'}
-          </Text>
-          <View style={{ marginTop: SPACING.md }}>
-            <EditorialButton
-              label={checkingUpdate ? 'Verificando...' : 'Verificar atualização'}
-              variant="secondary"
-              disabled={checkingUpdate}
-              icon={
-                <RefreshCw
-                  size={16}
-                  color={colors.textPrimary}
-                  strokeWidth={ICON_STROKE_WIDTH}
-                />
-              }
-              onPress={() => void handleCheckUpdate()}
-            />
-          </View>
-        </EditorialCard>
-      ) : null}
+      <View style={styles.footerRow}>
+        <View style={styles.footerMeta}>
+          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>v{appVersion}</Text>
+          {Platform.OS !== 'web' ? (
+            <Pressable onPress={() => void handleCheckUpdate()} disabled={checkingUpdate}>
+              <Text style={[TYPOGRAPHY.bodyUi, styles.footerLink, { color: colors.textSecondary }]}>
+                {checkingUpdate ? 'Verificando...' : 'Buscar atualização'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
 
-      <View style={{ marginTop: SPACING.lg }}>
-        <EditorialButton
-          label="Sair da conta"
-          variant="secondary"
-          icon={<LogOut size={16} color={colors.danger} strokeWidth={ICON_STROKE_WIDTH} />}
-          onPress={onLogout}
-        />
+        <Pressable onPress={onLogout} hitSlop={8}>
+          <Text style={[TYPOGRAPHY.bodyUi, styles.logoutLink, { color: colors.danger }]}>Sair</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -252,5 +264,70 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
+  },
+  avatarTouch: {
+    position: 'relative',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  identityCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  changePhotoLink: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+  },
+  subtleLink: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  fieldGroup: {
+    marginBottom: SPACING.md,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  clearLink: {
+    letterSpacing: 0,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: SPACING.lg,
+    paddingHorizontal: SPACING.xs,
+  },
+  footerMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  footerLink: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  logoutLink: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '500',
   },
 });

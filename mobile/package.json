@@ -16,6 +16,7 @@
     "@expo-google-fonts/newsreader": "^0.2.3",
     "expo": "~52.0.37",
     "expo-asset": "~11.0.5",
+    "expo-av": "~15.0.2",
     "expo-file-system": "~18.0.12",
     "expo-font": "~13.0.4",
     "expo-image-picker": "~16.0.6",
@@ -36,5 +37,14 @@
     "@expo/metro-runtime": "~4.0.1",
     "@types/react": "~18.3.12",
     "typescript": "~5.6.3"
+  },
+  "expo": {
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "expo-av"
+        ]
+      }
+    }
   }
 }

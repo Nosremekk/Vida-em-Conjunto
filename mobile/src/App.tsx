@@ -20,6 +20,7 @@ import {
   BarChart3,
   BookOpen,
   Calendar,
+  CalendarDays,
   CheckSquare,
   Feather,
   Gamepad2,
@@ -47,6 +48,7 @@ import { UserPublic } from './api/types';
 import { realtime } from './api/ws';
 import { AvatarBadge, HairlineDivider } from './components/EditorialPrimitives';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { CalendarScreen } from './screens/CalendarScreen';
 import { CapsulesScreen } from './screens/CapsulesScreen';
 import { ChecklistScreen } from './screens/ChecklistScreen';
 import { CollectionsScreen } from './screens/CollectionsScreen';
@@ -59,10 +61,11 @@ import { PlacesScreen } from './screens/PlacesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { RetrospectivesScreen } from './screens/RetrospectivesScreen';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
-import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
+import { ICON_STROKE_WIDTH, FONTS, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
 
 type TabKey =
   | 'feed'
+  | 'calendar'
   | 'photos'
   | 'collections'
   | 'places'
@@ -76,6 +79,7 @@ type TabKey =
 const DESKTOP_NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon: typeof Feather }[] =
   [
     { key: 'feed', label: 'Diário', Icon: Feather },
+    { key: 'calendar', label: 'Agenda', Icon: CalendarDays },
     { key: 'photos', label: 'Fotos', Icon: ImageIcon },
     { key: 'collections', label: 'Estante', Icon: BookOpen },
     { key: 'places', label: 'Lugares', Icon: MapPin },
@@ -94,6 +98,7 @@ const MOBILE_PRIMARY_TABS: { key: TabKey; label: string; Icon: typeof Feather }[
 ];
 
 const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
+  { key: 'calendar', label: 'Agenda', Icon: CalendarDays },
   { key: 'photos', label: 'Fotos', Icon: ImageIcon },
   { key: 'checklist', label: 'Lista', Icon: CheckSquare },
   { key: 'places', label: 'Lugares', Icon: MapPin },
@@ -103,6 +108,7 @@ const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
 ];
 
 const MORE_TAB_KEYS = new Set<TabKey>([
+  'calendar',
   'photos',
   'checklist',
   'places',
@@ -222,14 +228,15 @@ function AppShell() {
                     ]}
                   >
                     <Icon
-                      size={15}
+                      size={14}
                       color={active ? colors.accent : colors.textSecondary}
                       strokeWidth={ICON_STROKE_WIDTH}
                     />
                     <Text
+                      numberOfLines={1}
                       style={[
                         TYPOGRAPHY.monoSmall,
-                        { color: active ? colors.accent : colors.textSecondary },
+                        { color: active ? colors.accent : colors.textSecondary, fontSize: 10 },
                       ]}
                     >
                       {label.toUpperCase()}
@@ -262,6 +269,7 @@ function AppShell() {
               />
               <View style={styles.profileNameWrap}>
                 <Text
+                  numberOfLines={1}
                   style={[
                     TYPOGRAPHY.monoSmall,
                     { color: tab === 'profile' ? colors.accent : colors.textSecondary },
@@ -272,12 +280,12 @@ function AppShell() {
                 {user.status_note ? (
                   <Text
                     style={[
-                      TYPOGRAPHY.monoSmall,
-                      { color: colors.textSecondary, fontSize: 11, textTransform: 'none' },
+                      styles.profileStatus,
+                      { color: colors.textMuted },
                     ]}
                     numberOfLines={1}
                   >
-                    · {user.status_note}
+                    {user.status_note}
                   </Text>
                 ) : null}
               </View>
@@ -291,6 +299,7 @@ function AppShell() {
           {tab === 'feed' ? (
             <FeedScreen currentUser={user} onNavigate={(target) => setTab(target)} />
           ) : null}
+          {tab === 'calendar' ? <CalendarScreen /> : null}
           {tab === 'photos' ? <PhotosScreen onNavigate={(target) => setTab(target)} /> : null}
           {tab === 'collections' ? <CollectionsScreen currentUser={user} /> : null}
           {tab === 'places' ? <PlacesScreen currentUser={user} /> : null}
@@ -477,7 +486,7 @@ const styles = StyleSheet.create({
   },
   headerInner: {
     width: '100%',
-    maxWidth: 1080,
+    maxWidth: 1180,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,15 +500,16 @@ const styles = StyleSheet.create({
   desktopNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     flexShrink: 1,
   },
   desktopNavItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     paddingVertical: 8,
     borderBottomWidth: 2,
+    flexShrink: 0,
   },
   headerRight: {
     flexDirection: 'row',
@@ -513,9 +523,16 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   profileNameWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  profileStatus: {
+    fontFamily: FONTS.serifItalic,
+    fontSize: 10,
+    lineHeight: 12,
+    maxWidth: 110,
   },
   iconBtn: {
     padding: 4,

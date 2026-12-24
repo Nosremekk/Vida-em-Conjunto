@@ -8,12 +8,14 @@ from typing import Any
 def _post_select_sql() -> str:
     return """
         SELECT p.id, p.author_id, p.kind, p.body, p.photo_upload_id,
-               p.send_to_widget, p.taken_at, p.created_at, p.updated_at,
+               p.audio_upload_id, au.duration_sec AS audio_duration_sec,
+               p.send_to_widget, p.is_favorite, p.taken_at, p.created_at, p.updated_at,
                u.role AS author_role, u.display_name AS author_display_name,
                u.accent_color AS author_accent_color, u.avatar_upload_id AS author_avatar_upload_id,
                (SELECT COUNT(*) FROM post_comments pc WHERE pc.post_id = p.id) AS comments_count
         FROM posts p
         JOIN users u ON u.id = p.author_id
+        LEFT JOIN audio_uploads au ON au.id = p.audio_upload_id
     """
 
 
@@ -27,6 +29,7 @@ def list_posts(
     *,
     kind: str | None = None,
     author_role: str | None = None,
+    favorite: bool | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[dict[str, Any]], int]:
@@ -38,6 +41,9 @@ def list_posts(
     if author_role is not None:
         clauses.append("u.role = ?")
         params.append(author_role)
+    if favorite is not None:
+        clauses.append("p.is_favorite = ?")
+        params.append(1 if favorite else 0)
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
@@ -67,6 +73,7 @@ def create_post(
     kind: str,
     body: str,
     photo_upload_id: str | None,
+    audio_upload_id: str | None = None,
     send_to_widget: bool,
     taken_at: str | None,
     now_iso: str,
@@ -75,9 +82,10 @@ def create_post(
     conn.execute(
         """
         INSERT INTO posts (
-            id, author_id, kind, body, photo_upload_id, send_to_widget, taken_at
+            id, author_id, kind, body, photo_upload_id, audio_upload_id,
+            send_to_widget, taken_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             post_id,
@@ -85,6 +93,7 @@ def create_post(
             kind,
             body,
             photo_upload_id,
+            audio_upload_id,
             1 if send_to_widget else 0,
             taken_at,
         ),
@@ -118,8 +127,8 @@ def update_post(
         columns: list[str] = []
         params: list[Any] = []
         for key, value in updates.items():
-            if key == "send_to_widget":
-                columns.append("send_to_widget = ?")
+            if key in ("send_to_widget", "is_favorite"):
+                columns.append(f"{key} = ?")
                 params.append(1 if value else 0)
             else:
                 columns.append(f"{key} = ?")

@@ -6,6 +6,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { api, ApiError } from '../api/client';
 import { Capsule } from '../api/types';
 import { realtime } from '../api/ws';
+import { AudioPlayer, AudioRecorder, RecordedAudio } from '../components/AudioNoteControls';
 import { AuthImage } from '../components/AuthImage';
 import {
   EditorialButton,
@@ -29,6 +30,7 @@ export function CapsulesScreen() {
   const [releaseDate, setReleaseDate] = useState('');
   const [payloadText, setPayloadText] = useState('');
   const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [recordedAudio, setRecordedAudio] = useState<RecordedAudio | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +79,16 @@ export function CapsulesScreen() {
         const up = await api.uploadImage(pickedUri, 'capsule');
         photoUploadId = up.id;
       }
+      let audioUploadId: string | null = null;
+      if (recordedAudio) {
+        const audioUp = await api.uploadAudio(
+          recordedAudio.uri,
+          recordedAudio.mimeType,
+          recordedAudio.durationSec,
+          { base64: recordedAudio.base64 },
+        );
+        audioUploadId = audioUp.id;
+      }
       const normalizedDate = parseBrDateToIso(releaseDate);
       const isoRelease = normalizedDate.includes('T')
         ? normalizedDate
@@ -88,12 +100,14 @@ export function CapsulesScreen() {
         release_at: isoRelease,
         payload_text: payloadText.trim() || null,
         photo_upload_id: photoUploadId,
+        audio_upload_id: audioUploadId,
       });
       setTitle('');
       setTeaser('');
       setReleaseDate('');
       setPayloadText('');
       setPickedUri(null);
+      setRecordedAudio(null);
       setShowForm(false);
       await loadCapsules();
     } catch (err) {
@@ -176,6 +190,16 @@ export function CapsulesScreen() {
             placeholder=""
             style={{ minHeight: 96, textAlignVertical: 'top' }}
           />
+          <View style={{ marginBottom: SPACING.md }}>
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.xs }]}>
+              NOTA DE VOZ (OPCIONAL)
+            </Text>
+            <AudioRecorder
+              onRecorded={(audio) => setRecordedAudio(audio)}
+              onClear={() => setRecordedAudio(null)}
+              disabled={submitting}
+            />
+          </View>
           <View style={[styles.row, { gap: SPACING.sm }]}>
             <EditorialButton
               label={pickedUri ? 'Foto anexada' : 'Anexar foto'}
@@ -249,6 +273,11 @@ export function CapsulesScreen() {
                       path={cap.photo_url}
                       style={[styles.photo, { borderColor: colors.border }]}
                     />
+                  ) : null}
+                  {cap.audio_url ? (
+                    <View style={{ marginBottom: SPACING.md }}>
+                      <AudioPlayer path={cap.audio_url} durationSec={cap.audio_duration_sec} />
+                    </View>
                   ) : null}
                   {cap.payload_text ? (
                     <Text

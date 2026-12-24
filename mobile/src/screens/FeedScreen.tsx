@@ -7,9 +7,11 @@ import {
   Image as ImageIcon,
   Lock,
   MessageSquare,
+  Mic,
   PenTool,
   Pencil,
   Send,
+  Star,
   Trash2,
   Unlock,
 } from 'lucide-react-native';
@@ -37,7 +39,10 @@ import {
   WidgetLatestResponse,
 } from '../api/types';
 import { realtime } from '../api/ws';
+import { AudioPlayer, AudioRecorder, RecordedAudio } from '../components/AudioNoteControls';
 import { AuthImage } from '../components/AuthImage';
+
+type FeedFilter = PostKind | 'all' | 'favorites';
 import {
   AvatarBadge,
   EditorialButton,
@@ -71,7 +76,7 @@ export function FeedScreen({
   const [activeGamesCount, setActiveGamesCount] = useState(0);
   const [nextMilestone, setNextMilestone] = useState<Milestone | null>(null);
   const [highlightCapsule, setHighlightCapsule] = useState<Capsule | null>(null);
-  const [filterKind, setFilterKind] = useState<PostKind | 'all'>('all');
+  const [filterKind, setFilterKind] = useState<FeedFilter>('all');
   const [kind, setKind] = useState<PostKind>('note');
   const [body, setBody] = useState('');
   const [sendToWidget, setSendToWidget] = useState(false);
@@ -79,6 +84,8 @@ export function FeedScreen({
   const [showSketch, setShowSketch] = useState(false);
   const [sketchStrokes, setSketchStrokes] = useState<SketchStroke[]>([]);
   const [sketchSize, setSketchSize] = useState({ width: 320, height: 220 });
+  const [showAudio, setShowAudio] = useState(false);
+  const [recordedAudio, setRecordedAudio] = useState<RecordedAudio | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [editPostDraft, setEditPostDraft] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -92,8 +99,15 @@ export function FeedScreen({
 
   const loadData = useCallback(async () => {
     try {
+      const feedPromise =
+        filterKind === 'favorites'
+          ? api.listPosts({ favorite: true, limit: 40 })
+          : api.listPosts(
+              filterKind === 'all' ? { limit: 40 } : { kind: filterKind, limit: 40 },
+            );
+
       const [feedRes, widgetRes] = await Promise.all([
-        api.listPosts(filterKind === 'all' ? { limit: 40 } : { kind: filterKind, limit: 40 }),
+        feedPromise,
         api.getWidgetLatest('latest_any'),
       ]);
       setPosts(feedRes.items);
@@ -196,8 +210,9 @@ export function FeedScreen({
 
   const handlePublish = async () => {
     const hasSketch = showSketch && sketchStrokes.length > 0;
-    if (!body.trim() && !hasSketch) {
-      setError('Escreva um texto ou desenhe um rabisco antes de publicar.');
+    const hasAudio = Boolean(recordedAudio);
+    if (!body.trim() && !hasSketch && !hasAudio) {
+      setError('Escreva um texto, desenhe um rabisco ou grave uma nota de voz.');
       return;
     }
     setSubmitting(true);
@@ -216,16 +231,29 @@ export function FeedScreen({
         const up = await api.uploadImage(pickedUri, 'post');
         photoUploadId = up.id;
       }
+      let audioUploadId: string | null = null;
+      if (recordedAudio) {
+        const audioUp = await api.uploadAudio(
+          recordedAudio.uri,
+          recordedAudio.mimeType,
+          recordedAudio.durationSec,
+          { base64: recordedAudio.base64 },
+        );
+        audioUploadId = audioUp.id;
+      }
       await api.createPost({
         kind,
-        body: body.trim() || 'Rabisco',
+        body: body.trim() || (hasSketch ? 'Rabisco' : 'Nota de voz'),
         photo_upload_id: photoUploadId,
+        audio_upload_id: audioUploadId,
         send_to_widget: sendToWidget,
       });
       setBody('');
       setPickedUri(null);
       setShowSketch(false);
       setSketchStrokes([]);
+      setShowAudio(false);
+      setRecordedAudio(null);
       setSendToWidget(false);
       await loadData();
     } catch (err) {
@@ -286,6 +314,30 @@ export function FeedScreen({
     }
   };
 
+  const handleToggleFavorite = async (post: Post) => {
+    const isFav = Boolean(post.is_favorite);
+    const nextFav = !isFav;
+    setError(null);
+    setPosts((prev) =>
+      prev.map((p) => (p.id === post.id ? { ...p, is_favorite: nextFav } : p)),
+    );
+    try {
+      const updated = await api.updatePost(post.id, { is_favorite: nextFav });
+      setPosts((prev) => {
+        const mapped = prev.map((p) => (p.id === post.id ? { ...p, ...updated } : p));
+        if (filterKind === 'favorites' && !updated.is_favorite) {
+          return mapped.filter((p) => p.id !== post.id);
+        }
+        return mapped;
+      });
+    } catch (err) {
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, is_favorite: isFav } : p)),
+      );
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar favorito.');
+    }
+  };
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -325,9 +377,19 @@ export function FeedScreen({
               ]}
             />
           ) : null}
-          <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 6 }]}>
-            {onThisDay[0].body}
-          </Text>
+          {onThisDay[0].audio_url ? (
+            <View style={{ marginTop: SPACING.md }}>
+              <AudioPlayer
+                path={onThisDay[0].audio_url}
+                durationSec={onThisDay[0].audio_duration_sec}
+              />
+            </View>
+          ) : null}
+          {!(onThisDay[0].audio_url && onThisDay[0].body.trim() === 'Nota de voz') ? (
+            <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 6 }]}>
+              {onThisDay[0].body}
+            </Text>
+          ) : null}
         </EditorialCard>
       ) : null}
 
@@ -469,6 +531,18 @@ export function FeedScreen({
               setPickedUri(null);
             }}
           />
+          <EditorialButton
+            label={recordedAudio ? 'Áudio anexado' : 'Áudio'}
+            variant={showAudio ? 'primary' : 'secondary'}
+            icon={
+              <Mic
+                size={15}
+                color={showAudio ? colors.onAccent : colors.textPrimary}
+                strokeWidth={ICON_STROKE_WIDTH}
+              />
+            }
+            onPress={() => setShowAudio((v) => !v)}
+          />
         </View>
 
         {showSketch ? (
@@ -477,6 +551,16 @@ export function FeedScreen({
             onChangeStrokes={setSketchStrokes}
             onSizeChange={(w, h) => setSketchSize({ width: w, height: h })}
           />
+        ) : null}
+
+        {showAudio ? (
+          <View style={{ marginBottom: SPACING.md }}>
+            <AudioRecorder
+              onRecorded={(audio) => setRecordedAudio(audio)}
+              onClear={() => setRecordedAudio(null)}
+              disabled={submitting}
+            />
+          </View>
         ) : null}
 
         <EditorialInput
@@ -515,34 +599,64 @@ export function FeedScreen({
       </EditorialCard>
 
       <View style={[styles.row, { marginBottom: SPACING.md, gap: SPACING.sm }]}>
-        {(['all', 'diary', 'note'] as const).map((item) => (
-          <Pressable
-            key={item}
-            onPress={() => setFilterKind(item)}
-            style={[
-              styles.filterTab,
-              {
-                borderColor: filterKind === item ? colors.borderStrong : colors.border,
-                backgroundColor: filterKind === item ? colors.surface : 'transparent',
-              },
-            ]}
-          >
-            <Text
+        {(['all', 'diary', 'note', 'favorites'] as const).map((item) => {
+          const isActive = filterKind === item;
+          const isFavTab = item === 'favorites';
+          return (
+            <Pressable
+              key={item}
+              onPress={() => setFilterKind(item)}
               style={[
-                TYPOGRAPHY.label,
-                { color: filterKind === item ? colors.textPrimary : colors.textSecondary },
+                styles.filterTab,
+                {
+                  borderColor: isActive
+                    ? isFavTab
+                      ? colors.accent
+                      : colors.borderStrong
+                    : colors.border,
+                  backgroundColor: isActive
+                    ? isFavTab
+                      ? colors.accentSoft
+                      : colors.surface
+                    : 'transparent',
+                },
               ]}
             >
-              {item === 'all' ? 'TODOS' : item === 'diary' ? 'DIÁRIO' : 'RECADOS'}
-            </Text>
-          </Pressable>
-        ))}
+              {isFavTab ? (
+                <Star
+                  size={12}
+                  color={isActive ? colors.accent : colors.textSecondary}
+                  fill={isActive ? colors.accent : 'transparent'}
+                  strokeWidth={ICON_STROKE_WIDTH}
+                />
+              ) : null}
+              <Text
+                style={[
+                  TYPOGRAPHY.label,
+                  { color: isActive ? colors.textPrimary : colors.textSecondary },
+                ]}
+              >
+                {item === 'all'
+                  ? 'TODOS'
+                  : item === 'diary'
+                    ? 'DIÁRIO'
+                    : item === 'note'
+                      ? 'RECADOS'
+                      : 'FAVORITOS'}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {posts.length === 0 ? (
         <EmptyState
           icon={<Feather size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
-          title="O caderno ainda está em branco."
+          title={
+            filterKind === 'favorites'
+              ? 'Nenhum registro favoritado ainda.'
+              : 'O caderno ainda está em branco.'
+          }
         />
       ) : (
         posts.map((post) => {
@@ -550,6 +664,7 @@ export function FeedScreen({
             post.author_role === 'partner_a' ? colors.partnerA : colors.partnerB;
           const isExpanded = expandedPostId === post.id;
           const comments = commentsByPost[post.id] ?? [];
+          const isFav = Boolean(post.is_favorite);
 
           return (
             <EditorialCard key={post.id} style={{ marginBottom: SPACING.md }}>
@@ -583,6 +698,12 @@ export function FeedScreen({
                 />
               ) : null}
 
+              {post.audio_url ? (
+                <View style={{ marginTop: SPACING.md }}>
+                  <AudioPlayer path={post.audio_url} durationSec={post.audio_duration_sec} />
+                </View>
+              ) : null}
+
               {editingPostId === post.id ? (
                 <View style={{ marginTop: SPACING.md }}>
                   <EditorialInput
@@ -604,7 +725,8 @@ export function FeedScreen({
                     />
                   </View>
                 </View>
-              ) : post.photo_url && post.body.trim() === 'Rabisco' ? null : (
+              ) : (post.photo_url && post.body.trim() === 'Rabisco') ||
+                (post.audio_url && post.body.trim() === 'Nota de voz') ? null : (
                 <View
                   style={
                     post.kind === 'note'
@@ -635,25 +757,41 @@ export function FeedScreen({
                   </Text>
                 </Pressable>
 
-                {post.author_id === currentUser.id ? (
-                  <View style={[styles.row, { gap: SPACING.md }]}>
-                    <Pressable
-                      onPress={() => {
-                        setEditingPostId(post.id);
-                        setEditPostDraft(post.body);
-                      }}
-                    >
-                      <Pencil
-                        size={16}
-                        color={colors.textSecondary}
-                        strokeWidth={ICON_STROKE_WIDTH}
-                      />
-                    </Pressable>
-                    <Pressable onPress={() => void handleDeletePost(post.id)}>
-                      <Trash2 size={16} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
-                    </Pressable>
-                  </View>
-                ) : null}
+                <View style={[styles.row, { gap: SPACING.md }]}>
+                  <Pressable
+                    onPress={() => void handleToggleFavorite(post)}
+                    hitSlop={8}
+                    accessibilityLabel={
+                      isFav ? 'Remover dos favoritos' : 'Favoritar registro'
+                    }
+                  >
+                    <Star
+                      size={16}
+                      color={isFav ? colors.accent : colors.textMuted}
+                      fill={isFav ? colors.accent : 'transparent'}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                  </Pressable>
+                  {post.author_id === currentUser.id ? (
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          setEditingPostId(post.id);
+                          setEditPostDraft(post.body);
+                        }}
+                      >
+                        <Pencil
+                          size={16}
+                          color={colors.textSecondary}
+                          strokeWidth={ICON_STROKE_WIDTH}
+                        />
+                      </Pressable>
+                      <Pressable onPress={() => void handleDeletePost(post.id)}>
+                        <Trash2 size={16} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+                      </Pressable>
+                    </>
+                  ) : null}
+                </View>
               </View>
 
               {isExpanded ? (
@@ -764,10 +902,14 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   filterTab: {
+    height: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
     borderWidth: 1,
     borderRadius: RADII.control,
     paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
   },
   commentItem: {
     borderTopWidth: 1,

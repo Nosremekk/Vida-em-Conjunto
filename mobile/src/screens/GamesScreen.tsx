@@ -27,6 +27,7 @@ import {
 import { BattleshipBoard } from '../components/games/BattleshipBoard';
 import { CheckersBoard } from '../components/games/CheckersBoard';
 import { CrosswordBoard, CrosswordClue } from '../components/games/CrosswordBoard';
+import { DrawGuessBoard } from '../components/games/DrawGuessBoard';
 import { HangmanBoard } from '../components/games/HangmanBoard';
 import { QuizGameView } from '../components/games/QuizGameView';
 import { StopBoard } from '../components/games/StopBoard';
@@ -49,6 +50,7 @@ const GAME_LABELS: Record<string, string> = {
   hangman: 'Forca',
   crossword: 'Palavras Cruzadas',
   stop: 'Stop',
+  drawguess: 'Desenho e Adivinha',
 };
 
 const DEFAULT_STOP_CATEGORIES = [
@@ -71,6 +73,7 @@ const ALLOWED_GAME_TYPES = new Set([
   'hangman',
   'crossword',
   'stop',
+  'drawguess',
 ]);
 
 const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword']);
@@ -102,6 +105,8 @@ const REASON_LABELS: Record<string, string> = {
   crossword_solved: 'Resolvido',
   stop_completed: 'Encerrada',
   stop_draw: 'Empate',
+  drawguess_completed: 'Encerrada',
+  drawguess_draw: 'Empate',
   draw: 'Empate',
 };
 
@@ -191,8 +196,30 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   useEffect(() => {
     return realtime.subscribe((ev) => {
       if (ev.event === 'game.moved' || ev.event === 'game.finished') {
-        void loadList();
         const evGameId = ev.payload.game_id;
+        const evGameType = ev.payload.game_type;
+        const evMove = ev.payload.move as { action?: string } | undefined;
+        const evState = ev.payload.state as Record<string, unknown> | undefined;
+        if (
+          ev.event === 'game.moved' &&
+          evGameType === 'drawguess' &&
+          (evMove?.action === 'update_canvas' || evMove?.action === 'clear_canvas')
+        ) {
+          if (
+            activeGame &&
+            typeof evGameId === 'string' &&
+            evGameId === activeGame.id &&
+            Array.isArray(evState?.strokes)
+          ) {
+            setActiveGame((prev) =>
+              prev && prev.id === evGameId
+                ? { ...prev, state: { ...prev.state, strokes: evState.strokes } }
+                : prev,
+            );
+          }
+          return;
+        }
+        void loadList();
         if (activeGame && typeof evGameId === 'string' && evGameId === activeGame.id) {
           void loadDetail(activeGame.id);
         }
@@ -221,6 +248,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       hangman: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       crossword: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       stop: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      drawguess: { total: 0, winsA: 0, winsB: 0, draws: 0 },
     };
 
     for (const g of games) {
@@ -594,6 +622,22 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
+    if (activeGame.game_type === 'drawguess') {
+      return (
+        <DrawGuessBoard
+          state={activeGame.state}
+          players={activeGame.players}
+          myUserId={currentUser.id}
+          partnerAId={partnerA?.id}
+          partnerBId={partnerB?.id}
+          partnerAName={partnerA?.display_name ?? 'Parceiro A'}
+          partnerBName={partnerB?.display_name ?? 'Parceiro B'}
+          isActive={activeGame.status === 'active'}
+          onSubmitMove={(move) => void handleSubmitMove(move)}
+        />
+      );
+    }
+
     if (activeGame.game_type === 'crossword') {
       const cwMode = activeGame.state.mode === 'free' ? 'free' : 'daily';
       const dailyDate =
@@ -709,9 +753,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                       : activeGame.game_type === 'battleship' &&
                           activeGame.state.phase === 'setup'
                         ? 'Preparação'
-                        : activeGame.turn_user_id === currentUser.id
-                          ? 'Sua vez'
-                          : 'Aguardando parceiro'
+                        : activeGame.game_type === 'drawguess' && activeGame.turn_user_id === null
+                          ? 'Ao vivo'
+                          : activeGame.turn_user_id === currentUser.id
+                            ? 'Sua vez'
+                            : 'Aguardando parceiro'
                   }
                   tone="neutral"
                 />
@@ -817,9 +863,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               ? variantBadge
               : g.game_type === 'battleship' && g.state.phase === 'setup'
                 ? 'Preparação'
-                : isMyTurn
-                  ? 'Sua vez'
-                  : 'Vez do parceiro';
+                : g.game_type === 'drawguess' && g.turn_user_id === null
+                  ? 'Ao vivo'
+                  : isMyTurn
+                    ? 'Sua vez'
+                    : 'Vez do parceiro';
             return (
               <Pressable
                 key={g.id}
@@ -1152,6 +1200,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               'battleship',
               'hangman',
               'crossword',
+              'drawguess',
             ] as const
           ).map((typeKey) => {
             const b = stats.byType[typeKey];

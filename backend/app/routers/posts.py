@@ -53,12 +53,15 @@ def get_on_this_day(
         SELECT p.id, p.author_id, u.role AS author_role, u.display_name AS author_display_name,
                u.accent_color AS author_accent_color,
                u.avatar_upload_id AS author_avatar_upload_id,
-               p.kind, p.body, p.photo_upload_id, p.send_to_widget, p.taken_at,
+               p.kind, p.body, p.photo_upload_id,
+               p.audio_upload_id, au.duration_sec AS audio_duration_sec,
+               p.send_to_widget, p.is_favorite, p.taken_at,
                p.created_at, p.updated_at,
                (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments_count,
                CAST(substr(COALESCE(p.taken_at, p.created_at), 1, 4) AS INTEGER) AS post_year
         FROM posts p
         JOIN users u ON u.id = p.author_id
+        LEFT JOIN audio_uploads au ON au.id = p.audio_upload_id
         WHERE substr(COALESCE(p.taken_at, p.created_at), 6, 5) = ?
           AND CAST(substr(COALESCE(p.taken_at, p.created_at), 1, 4) AS INTEGER) < ?
         ORDER BY COALESCE(p.taken_at, p.created_at) DESC
@@ -72,6 +75,11 @@ def get_on_this_day(
         row_dict = dict(r)
         years_ago = max(1, ref_year - int(row_dict["post_year"]))
         photo_id = row_dict["photo_upload_id"]
+        audio_id = row_dict["audio_upload_id"]
+        raw_audio_dur = row_dict["audio_duration_sec"]
+        audio_duration_sec = (
+            float(raw_audio_dur) if (audio_id and raw_audio_dur is not None) else None
+        )
         avatar_id = row_dict["author_avatar_upload_id"]
         results.append(
             OnThisDayPostResponse(
@@ -88,7 +96,11 @@ def get_on_this_day(
                 photo_upload_id=photo_id,
                 photo_url=f"/api/v1/uploads/{photo_id}" if photo_id else None,
                 photo_thumb_url=f"/api/v1/uploads/{photo_id}?thumb=true" if photo_id else None,
+                audio_upload_id=audio_id,
+                audio_url=f"/api/v1/audio/{audio_id}" if audio_id else None,
+                audio_duration_sec=audio_duration_sec,
                 send_to_widget=bool(row_dict["send_to_widget"]),
+                is_favorite=bool(row_dict.get("is_favorite", 0)),
                 taken_at=row_dict["taken_at"],
                 comments_count=int(row_dict["comments_count"] or 0),
                 created_at=row_dict["created_at"],
@@ -105,6 +117,7 @@ def list_posts(
     conn: DbDep,
     kind: PostKind | None = None,
     author_role: PartnerRole | None = None,
+    favorite: bool | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PaginatedPostsResponse:
@@ -112,6 +125,7 @@ def list_posts(
         conn,
         kind=kind,
         author_role=author_role,
+        favorite=favorite,
         limit=limit,
         offset=offset,
     )
@@ -208,34 +222,36 @@ async def update_post(
         payload=payload,
         current_user=current_user,
     )
-    if widget_updated_at is not None:
-        await ws_manager.broadcast(
-            event="widget.updated",
-            payload={
-                "slot": "latest_any",
-                "post_id": post.id,
-                "updated_at": widget_updated_at,
-            },
-        )
-        await push_service.notify_partner_widget_update(
-            conn,
-            author_role=current_user["role"],
-            payload=WidgetPushPayload(
-                slot="latest_any",
-                post_id=post.id,
-                updated_at=widget_updated_at,
-            ),
-        )
-        await ntfy_service.notify(
-            title=f"Novo destaque no widget ({post.author_display_name})",
-            message=post.body[:160],
-        )
-    else:
-        label = "Novo recado" if post.kind == "note" else "Novo registro no Diário"
-        await ntfy_service.notify(
-            title=f"{label} ({post.author_display_name})",
-            message=post.body[:160],
-        )
+    is_favorite_only = payload.model_fields_set == {"is_favorite"}
+    if not is_favorite_only:
+        if widget_updated_at is not None:
+            await ws_manager.broadcast(
+                event="widget.updated",
+                payload={
+                    "slot": "latest_any",
+                    "post_id": post.id,
+                    "updated_at": widget_updated_at,
+                },
+            )
+            await push_service.notify_partner_widget_update(
+                conn,
+                author_role=current_user["role"],
+                payload=WidgetPushPayload(
+                    slot="latest_any",
+                    post_id=post.id,
+                    updated_at=widget_updated_at,
+                ),
+            )
+            await ntfy_service.notify(
+                title=f"Novo destaque no widget ({post.author_display_name})",
+                message=post.body[:160],
+            )
+        else:
+            label = "Novo recado" if post.kind == "note" else "Novo registro no Diário"
+            await ntfy_service.notify(
+                title=f"{label} ({post.author_display_name})",
+                message=post.body[:160],
+            )
     return post
 
 

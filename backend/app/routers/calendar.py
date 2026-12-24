@@ -183,33 +183,36 @@ def get_calendar_month(
             )
         )
 
-    # 2. Marcos (incluindo recorrentes anuais cujo MM coincide)
+    # 2. Marcos (incluindo aniversários anuais de marcos 'past' e 'recurring_annual')
     milestone_rows = conn.execute(
         """
         SELECT id, title, description, event_date, kind, created_by
         FROM milestones
-        WHERE (kind != 'recurring_annual' AND substr(event_date, 1, 7) = ?)
-           OR (kind = 'recurring_annual' AND substr(event_date, 6, 2) = ?)
+        WHERE (kind = 'upcoming' AND substr(event_date, 1, 7) = ?)
+           OR (
+                kind IN ('past', 'recurring_annual')
+                AND substr(event_date, 6, 2) = ?
+                AND CAST(substr(event_date, 1, 4) AS INTEGER) <= ?
+           )
         ORDER BY substr(event_date, 6, 5) ASC, title ASC
         """,
-        (target_month, month_mm),
+        (target_month, month_mm, year_num),
     ).fetchall()
     for row in milestone_rows:
-        is_recurring = row["kind"] == "recurring_annual"
+        orig_year = int(row["event_date"][:4])
+        years_diff = year_num - orig_year
+        is_anniversary = row["kind"] in ("past", "recurring_annual") and years_diff > 0
         display_date = (
             _clamp_recurring_date(year_num, month_num, row["event_date"])
-            if is_recurring
+            if row["kind"] in ("past", "recurring_annual")
             else row["event_date"][:10]
         )
         note_parts: list[str] = []
-        if is_recurring:
-            orig_year = int(row["event_date"][:4])
-            years_diff = year_num - orig_year
-            if years_diff > 0:
-                label = "1 ano" if years_diff == 1 else f"{years_diff} anos"
-                note_parts.append(f"Recorrente anual ({label})")
-            else:
-                note_parts.append("Recorrente anual")
+        if is_anniversary:
+            label = "1 ano" if years_diff == 1 else f"{years_diff} anos"
+            note_parts.append(f"Aniversário de {label}")
+        elif row["kind"] == "recurring_annual":
+            note_parts.append("Recorrente anual")
         if row["description"]:
             note_parts.append(row["description"])
         entries.append(

@@ -249,3 +249,40 @@ def test_calendar_aggregates_all_five_sources_and_hides_locked_capsule(
     assert items[3]["title"] == "Antes do Amanhecer"
     assert items[4]["editable"] is False
     assert items[4]["title"] == "Bistrô do Jardim"
+
+
+def test_calendar_shows_past_milestone_anniversaries(
+    cal_client: TestClient,
+    cal_headers_a: dict[str, str],
+) -> None:
+    ms = cal_client.post(
+        "/api/v1/milestones",
+        headers=cal_headers_a,
+        json={
+            "title": "Nosso dia",
+            "event_date": "2026-01-06",
+            "kind": "past",
+        },
+    )
+    assert ms.status_code == 201
+
+    # No ano anterior não deve aparecer
+    prev_resp = cal_client.get("/api/v1/calendar?month=2025-01", headers=cal_headers_a)
+    assert prev_resp.status_code == 200
+    assert prev_resp.json()["items"] == []
+
+    # No ano original aparece normalmente
+    orig_resp = cal_client.get("/api/v1/calendar?month=2026-01", headers=cal_headers_a)
+    assert orig_resp.status_code == 200
+    orig_items = orig_resp.json()["items"]
+    assert len(orig_items) == 1
+    assert orig_items[0]["event_date"] == "2026-01-06"
+    assert orig_items[0]["notes"] is None
+
+    # No ano seguinte (2027-01) aparece como aniversário de 1 ano
+    next_resp = cal_client.get("/api/v1/calendar?month=2027-01", headers=cal_headers_a)
+    assert next_resp.status_code == 200
+    next_items = next_resp.json()["items"]
+    assert len(next_items) == 1
+    assert next_items[0]["event_date"] == "2027-01-06"
+    assert "Aniversário de 1 ano" in (next_items[0]["notes"] or "")

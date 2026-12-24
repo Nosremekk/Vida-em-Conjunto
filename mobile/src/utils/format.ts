@@ -1,8 +1,13 @@
 export function formatShortDate(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const parsed = new Date(iso);
+  const trimmed = iso.trim();
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnly) {
+    return `${dateOnly[3]}.${dateOnly[2]}.${dateOnly[1]}`;
+  }
+  const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) {
-    return iso.slice(0, 10);
+    return trimmed.slice(0, 10);
   }
   const dd = String(parsed.getDate()).padStart(2, '0');
   const mm = String(parsed.getMonth() + 1).padStart(2, '0');

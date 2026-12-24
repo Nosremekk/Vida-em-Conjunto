@@ -6,30 +6,38 @@ Aplicativo e site privado **self-hosted** para casais (exatamente 2 usuários), 
 
 ## Módulos
 
-- **Autenticação e Perfil:** 2 usuários fixos (`partner_a` e `partner_b`) criados no bootstrap inicial via `.env`, com Argon2id, JWT, rotação de refresh token, edição de nome exibido e foto de avatar.
-- **Estante, Coleções Dinâmicas, Planejador e Sorteador:** coleções padrão (Filmes, Séries, Livros, Álbuns) e categorias livres criadas pelo casal, notas individuais, média, divergência, resenhas separadas e botão **Sortear** para itens planejados.
-- **Caderno de Lugares e Datas/Marcos:** registro de restaurantes, cafés, parques e viagens (`Quero ir` / `Fomos`) com notas individuais e contadores de dias em fonte monoespaçada para marcos passados, futuros e anuais.
-- **Diário, Recados e Widgets:** feed fotográfico, recados curtos com envio para o widget nativo Android (`react-native-android-widget`), comentários, WebSocket em tempo real e notificações discretas opcionais via `ntfy` self-hosted.
-- **Cápsula do Tempo:** cartas e fotos lacradas até uma data futura (`release_at`), com mascaramento estrito no backend (`v_time_capsules_public` + bloqueio `403` no endpoint de uploads).
-- **Retrospectivas:** agregações SQL sob demanda por período (`semanal`, `mensal`, `semestral`, `anual` ou intervalo customizado).
-- **Joguinhos Plugáveis:** arquitetura baseada em `GameEngine` e `GAME_ENGINES` com 5 jogos integrados: **Xadrez**, **Jogo da Velha**, **Ligar 4**, **Dama** e **Quiz do Casal**.
+- **Autenticação, Perfil e Status do Dia:** 2 usuários fixos (`partner_a` e `partner_b`) criados no bootstrap inicial via `.env`, com Argon2id, JWT, rotação de refresh token, edição de nome exibido, foto de avatar e nota curta de status do dia.
+- **Diário, Recados, Rabiscos e "Neste Dia":** feed cronológico de fotos, textos de diário e recados curtos com edição inline, comentários, caderno de desenho livre (**Rabisco** em 4 cores com envio para o feed e widget), lembrete **"Neste dia"** (mesma data de anos anteriores) e atualização em tempo real via WebSocket (`/ws/v1`).
+- **Álbum de Fotos e Modo Slide:** grade editorial mensal com sincronização automática de fotos do Diário e Lugares, extração de data via EXIF, filtros por tipo (`Fotos`, `Rabiscos`, `Tudo`), `Favoritos`, lugar e busca, visualizador com cruzamento **"Nesse mesmo dia"** (diário, marcos, lugares e cápsulas) e modo **Slide / Memórias**.
+- **Estante, Planejador, Sorteador e Favoritos:** coleções padrão (Filmes, Séries, Livros, Álbuns) e categorias livres criadas pelo casal, notas individuais (`partner_a` e `partner_b` com bloqueio de edição cruzada), média, divergência, resenhas separadas, filtro de **Favoritos** e botão **Sortear** para itens planejados.
+- **Caderno de Lugares e Lista Compartilhada:** registro de restaurantes, cafés, parques e viagens (`Quero ir` / `Fomos`) com foto e avaliações; checklist compartilhada (**Lista**) com marcação rápida e limpeza de itens concluídos.
+- **Datas e Marcos:** contadores de dias em `IBM Plex Mono` para datas passadas, futuras e anuais recorrentes, com cartão de contagem principal em destaque no topo.
+- **Cápsula do Tempo:** cartas e fotos lacradas até uma data futura (`release_at`), com mascaramento estrito no backend (`v_time_capsules_public` e bloqueio `403` no endpoint de uploads até a abertura).
+- **Edições (Retrospectivas) e Caderno do Ano:** agregações SQL sob demanda por período (`semanal`, `mensal`, `semestral`, `anual` ou intervalo customizado) com resumo de fotos e marcos, linha do tempo semanal, notas mais altas, maiores divergências e exportação imprimível do **Caderno do Ano** (HTML).
+- **Joguinhos Plugáveis (10 jogos):** arquitetura baseada em `GameEngine` e `GAME_ENGINES` (sem rotas ou tabelas dedicadas por jogo):
+  - **Jogos do Dia (com sequência):** **Termo** (diário e livre) e **Palavras Cruzadas** (diária e livre em `5×5`, `7×7` e `9×9`).
+  - **Cooperativo:** **Sudoku** (modo lápis/notas, desfazer e dicas limitadas).
+  - **Competitivos (por turno e ao vivo):** **Xadrez**, **Dama**, **Jogo da Velha**, **Batalha Naval**, **Quiz**, **Forca** e **Stop** (síncrono via WebSocket com sala de espera, categorias customizáveis, cronômetro e conferência interativa).
+- **Busca Global e Modo Offline Leve:** busca unificada em Diário, Estante, Lugares e Marcos (`GET /api/v1/search`), pull-to-refresh nas listas e cache local de leitura quando sem conexão.
+- **Widgets Nativos Android e Notificações `ntfy`:** `CoupleNoteWidget` (último recado, foto ou rabisco) e `MilestonesWidget` (contagem de marcos) via `react-native-android-widget`, além de notificações discretas opcionais via `ntfy` self-hosted.
 
 ---
 
-## Arquitetura
+## Arquitetura e Design
 
-- **Backend:** Python 3.12, FastAPI, WebSockets (`/ws/v1`), `Pillow` (WebP + thumbnail + remoção de EXIF), `python-chess`.
-- **Banco de Dados:** SQLite em modo WAL (`/data/app.db`) + uploads locais (`/data/uploads`). Sem Postgres, sem Redis, sem ORM pesado.
-- **Frontend:** Expo / React Native (Android com widget nativo + Expo Web) com estética editorial **Papel & Tinta** (sem UI kits prontos).
+- **Backend:** Python 3.12, FastAPI, WebSockets (`/ws/v1`), `Pillow` (WebP, thumbnail, leitura de data EXIF e remoção de metadados sensíveis), `python-chess`.
+- **Banco de Dados:** SQLite em modo WAL (`/data/app.db`) com migrações versionadas (`backend/migrations/001` a `007`) e uploads locais em `/data/uploads`. Sem Postgres, sem Redis e sem ORM pesado.
+- **Frontend:** Expo (SDK 52) / React Native (Android com widgets nativos + Expo Web) usando exclusivamente o tema claro editorial **Papel e Tinta** (`#F7F4EE`, `#FFFDFA`, `#E2DBD0`, `#1F1E1C`, `#6B665E`, `#B85D43`), tipografia `Newsreader`, `Inter` e `IBM Plex Mono`, ícones lineares `lucide-react-native` (`strokeWidth={1.5}`) e sem UI kits prontos.
 - **Proxy / Deploy:** Caddy + Docker Compose ou Podman Compose.
 
 Consulte a documentação completa em:
 - [AGENT.md](AGENT.md) — regras de governança e desenvolvimento
+- [AGENTS.md](AGENTS.md) — fluxo de release automatizado
 - [docs/01-architecture.md](docs/01-architecture.md) — arquitetura, fluxos e trade-offs
 - [docs/02-database-schema.md](docs/02-database-schema.md) — schema SQLite WAL e JSON schemas
 - [docs/03-api-contracts.md](docs/03-api-contracts.md) — contratos REST e WebSocket
 - [docs/04-roadmap.md](docs/04-roadmap.md) — fases de implementação
-- [docs/05-design-system.md](docs/05-design-system.md) — tokens visuais Papel & Tinta
+- [docs/05-design-system.md](docs/05-design-system.md) — tokens visuais Papel e Tinta
 
 ---
 
@@ -41,7 +49,7 @@ Consulte a documentação completa em:
 cp .env.example .env
 ```
 
-2. Gere um `JWT_SECRET_KEY` forte (ex.: `openssl rand -hex 32`) e preencha `PARTNER_A_*` e `PARTNER_B_*` no `.env`.
+2. Gere um `JWT_SECRET_KEY` forte (`openssl rand -hex 32`) e preencha `PARTNER_A_*` e `PARTNER_B_*` no `.env`.
 
 3. Suba os serviços:
 
@@ -61,7 +69,7 @@ curl http://localhost/api/v1/health
 
 ---
 
-## Frontend (Expo Web e APK Android)
+## Frontend (Expo Web, APK Android e OTA)
 
 1. Configure a URL da API em `mobile/.env`:
 
@@ -82,13 +90,12 @@ npm install
 npx expo export --platform web
 ```
 
-O bundle gerado em `mobile/dist/` pode ser servido diretamente pelo Caddy.
+O bundle gerado em `mobile/dist/` pode ser servido diretamente pelo Caddy (suporta subcaminho via `EXPO_PUBLIC_BASE_URL` em `mobile/app.config.js`).
 
-4. **APK Android com widget nativo (`mobile/eas.json` já configurado):**
+4. **APK Android com widgets nativos (`mobile/eas.json` já configurado):**
 
 ```bash
 cd mobile
-# Defina a URL da sua VPS/Tailscale antes do build:
 EXPO_PUBLIC_API_URL=https://SEU-HOST-TAILSCALE/diario npx eas-cli build --platform android --profile preview
 
 # Ou build local (requer Android SDK + JDK 17):
@@ -98,7 +105,7 @@ cd android && ./gradlew assembleRelease
 
 5. **Atualizações OTA via EAS Update (`expo-updates`):**
 
-Após gerar e instalar um APK com `expo-updates` configurado, atualizações de telas, textos, cores e lógica TypeScript/JS podem ser enviadas diretamente para o celular sem gerar um novo APK:
+Após instalar o APK gerado com `expo-updates`, alterações em telas, textos, cores, jogos e consumo de API podem ser enviadas direto para o celular sem gerar novo APK:
 
 ```bash
 cd mobile
@@ -106,15 +113,15 @@ EXPO_PUBLIC_API_URL=https://SEU-HOST-TAILSCALE/diario npx eas-cli update --branc
 ```
 
 Regra prática:
-- **Use `eas update` (OTA):** mudanças em telas, textos, tokens visuais, componentes JS/TS ou consumo de API.
-- **Gere novo `eas build` (APK):** inclusão/atualização de bibliotecas nativas, alterações em `app.json` (permissões/plugins), mudanças no widget nativo `CoupleNoteWidget` ou troca de `version` (`runtimeVersion`).
+- **Use `eas update` (OTA):** mudanças em telas, textos, tokens visuais, jogos ou lógica TypeScript/JS.
+- **Gere novo `eas build` (APK):** inclusão ou atualização de bibliotecas nativas, alterações em `app.json` (ícone, splash screen, permissões ou plugins), mudanças nos widgets nativos (`CoupleNoteWidget` / `MilestonesWidget`) ou troca de `version` (`runtimeVersion`).
 
 6. **Script unificado de release (`scripts/deploy-release.sh`):**
 
-Roda `pytest`, `ruff`, `tsc`, exporta o Expo Web, envia para a VPS, atualiza a API e dispara o OTA (se `EXPO_TOKEN` estiver definido):
+Executa `pytest`, `ruff`, `tsc`, exporta o Expo Web, sincroniza com a VPS, atualiza o container da API e publica o OTA no branch `preview` (carregando `~/.config/diario-release.env` se existir):
 
 ```bash
-EXPO_TOKEN="SEU_TOKEN" ./scripts/deploy-release.sh --message "feat: melhorias"
+./scripts/deploy-release.sh "Resumo curto do release"
 # Flags opcionais: --skip-api | --skip-ota
 ```
 
@@ -128,7 +135,7 @@ O `compose.yaml` inclui um serviço opcional `ntfy` sob o perfil `ntfy` (`mem_li
 docker compose --profile ntfy up -d
 ```
 
-Para ativar na API, defina no `.env` (na VPS via Tailscale, aponte para o container local ou `http://127.0.0.1:2586`):
+Para ativar na API, defina no `.env`:
 
 ```env
 NTFY_URL=http://127.0.0.1:2586
@@ -146,7 +153,7 @@ curl -H "Title: Teste Diario" -d "Ping do ntfy funcionando." http://127.0.0.1:25
 
 ## Backup Atômico (SQLite WAL + Uploads)
 
-Nunca copie `app.db` manualmente com `cp` enquanto a API estiver ativa. Utilize `scripts/backup.sh`, que usa `sqlite3 .backup` + `PRAGMA integrity_check;` e compacta `/data/uploads`:
+Nunca copie `app.db` manualmente com `cp` enquanto a API estiver ativa. Utilize `scripts/backup.sh`, que executa `sqlite3 .backup`, valida com `PRAGMA integrity_check;` e compacta `/data/uploads`:
 
 ```bash
 chmod +x scripts/backup.sh
@@ -165,7 +172,7 @@ Crie `/etc/systemd/system/diario-backup.service` executando `/caminho/para/o/pro
 
 ---
 
-## Testes Locais
+## Testes e Validação Local
 
 ```bash
 # Backend

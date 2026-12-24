@@ -8,6 +8,7 @@ from app.games.chess_engine import ChessEngine
 from app.games.crossword_engine import CrosswordEngine
 from app.games.hangman_engine import HangmanEngine
 from app.games.quiz_engine import QuizEngine
+from app.games.stop_engine import StopEngine
 from app.games.sudoku_engine import SudokuEngine
 from app.games.termo_engine import TermoEngine
 from app.games.tictactoe_engine import TicTacToeEngine
@@ -45,3 +46,4 @@ register_engine(TermoEngine())
 register_engine(BattleshipEngine())
 register_engine(HangmanEngine())
 register_engine(CrosswordEngine())
+register_engine(StopEngine())

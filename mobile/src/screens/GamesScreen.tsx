@@ -1,6 +1,14 @@
-import { ChevronDown, ChevronUp, Flag, Gamepad2, Plus, RotateCcw } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, Flag, Gamepad2, Plus, RotateCcw, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { Game, GameDetail, GameTypeInfo, UserPublic } from '../api/types';
@@ -21,6 +29,7 @@ import { CheckersBoard } from '../components/games/CheckersBoard';
 import { CrosswordBoard, CrosswordClue } from '../components/games/CrosswordBoard';
 import { HangmanBoard } from '../components/games/HangmanBoard';
 import { QuizGameView } from '../components/games/QuizGameView';
+import { StopBoard } from '../components/games/StopBoard';
 import { SudokuBoard } from '../components/games/SudokuBoard';
 import { TermoBoard } from '../components/games/TermoBoard';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
@@ -39,7 +48,17 @@ const GAME_LABELS: Record<string, string> = {
   battleship: 'Batalha Naval',
   hangman: 'Forca',
   crossword: 'Palavras Cruzadas',
+  stop: 'Stop',
 };
+
+const DEFAULT_STOP_CATEGORIES = [
+  'Nome',
+  'Cidade / País',
+  'Animal',
+  'Objeto',
+  'Comida',
+  'Filme / Série',
+];
 
 const ALLOWED_GAME_TYPES = new Set([
   'chess',
@@ -51,6 +70,7 @@ const ALLOWED_GAME_TYPES = new Set([
   'battleship',
   'hangman',
   'crossword',
+  'stop',
 ]);
 
 const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword']);
@@ -80,6 +100,8 @@ const REASON_LABELS: Record<string, string> = {
   hangman_solved: 'Descoberta',
   hangman_failed: 'Sem tentativas',
   crossword_solved: 'Resolvido',
+  stop_completed: 'Encerrada',
+  stop_draw: 'Empate',
   draw: 'Empate',
 };
 
@@ -93,6 +115,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [showCwConfig, setShowCwConfig] = useState(false);
   const [cwSize, setCwSize] = useState<5 | 7 | 9>(5);
   const [cwDifficulty, setCwDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
+  const [showStopConfig, setShowStopConfig] = useState(false);
+  const [stopCategories, setStopCategories] = useState<string[]>(DEFAULT_STOP_CATEGORIES);
+  const [newStopCat, setNewStopCat] = useState('');
+  const [stopRounds, setStopRounds] = useState<1 | 3 | 5>(3);
+  const [stopSeconds, setStopSeconds] = useState<60 | 90 | 120>(90);
   const [sharedTermoIds, setSharedTermoIds] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [offlineMode, setOfflineMode] = useState(false);
@@ -193,6 +220,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       battleship: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       hangman: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       crossword: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      stop: { total: 0, winsA: 0, winsB: 0, draws: 0 },
     };
 
     for (const g of games) {
@@ -550,6 +578,22 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
+    if (activeGame.game_type === 'stop') {
+      return (
+        <StopBoard
+          state={activeGame.state}
+          players={activeGame.players}
+          myUserId={currentUser.id}
+          partnerAId={partnerA?.id}
+          partnerBId={partnerB?.id}
+          partnerAName={partnerA?.display_name ?? 'Parceiro A'}
+          partnerBName={partnerB?.display_name ?? 'Parceiro B'}
+          isActive={activeGame.status === 'active'}
+          onSubmitMove={(move) => void handleSubmitMove(move)}
+        />
+      );
+    }
+
     if (activeGame.game_type === 'crossword') {
       const cwMode = activeGame.state.mode === 'free' ? 'free' : 'daily';
       const dailyDate =
@@ -839,7 +883,28 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                     strokeWidth={ICON_STROKE_WIDTH}
                   />
                 }
-                onPress={() => setShowCwConfig((v) => !v)}
+                onPress={() => {
+                  setShowStopConfig(false);
+                  setShowCwConfig((v) => !v);
+                }}
+              />
+            ) : gt.game_type === 'stop' ? (
+              <EditorialButton
+                key="stop"
+                label="Stop"
+                variant={showStopConfig ? 'primary' : 'secondary'}
+                style={styles.newGameBtn}
+                icon={
+                  <Plus
+                    size={15}
+                    color={showStopConfig ? colors.onAccent : colors.textPrimary}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                }
+                onPress={() => {
+                  setShowCwConfig(false);
+                  setShowStopConfig((v) => !v);
+                }}
               />
             ) : (
               <EditorialButton
@@ -901,6 +966,136 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                 });
               }}
             />
+          </View>
+        ) : null}
+        {showStopConfig ? (
+          <View style={[styles.stopConfigBox, { borderTopColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+              CATEGORIAS DO STOP ({stopCategories.length}/12)
+            </Text>
+            <View style={[styles.row, { gap: 6 }]}>
+              {stopCategories.map((cat) => (
+                <Pressable
+                  key={cat}
+                  onPress={() => {
+                    if (stopCategories.length > 2) {
+                      setStopCategories((prev) => prev.filter((c) => c !== cat));
+                    }
+                  }}
+                  style={[
+                    styles.miniPill,
+                    {
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      borderColor: colors.borderStrong,
+                      backgroundColor: colors.surfaceMuted,
+                    },
+                  ]}
+                >
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                    {cat.toUpperCase()}
+                  </Text>
+                  {stopCategories.length > 2 ? (
+                    <X size={11} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+                  ) : null}
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={[styles.row, { gap: SPACING.xs }]}>
+              <TextInput
+                value={newStopCat}
+                onChangeText={setNewStopCat}
+                placeholder="Nova categoria"
+                placeholderTextColor={colors.textMuted}
+                onSubmitEditing={() => {
+                  const clean = newStopCat.trim();
+                  if (
+                    clean &&
+                    stopCategories.length < 12 &&
+                    !stopCategories.some((c) => c.toLowerCase() === clean.toLowerCase())
+                  ) {
+                    setStopCategories((prev) => [...prev, clean]);
+                    setNewStopCat('');
+                  }
+                }}
+                style={[
+                  TYPOGRAPHY.bodyUi,
+                  styles.stopCatInput,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceMuted,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+              <EditorialButton
+                label="Adicionar"
+                variant="secondary"
+                disabled={stopCategories.length >= 12 || !newStopCat.trim()}
+                onPress={() => {
+                  const clean = newStopCat.trim();
+                  if (
+                    clean &&
+                    stopCategories.length < 12 &&
+                    !stopCategories.some((c) => c.toLowerCase() === clean.toLowerCase())
+                  ) {
+                    setStopCategories((prev) => [...prev, clean]);
+                    setNewStopCat('');
+                  }
+                }}
+              />
+            </View>
+
+            <View style={[styles.row, { gap: 6 }]}>
+              {([1, 3, 5] as const).map((r) => (
+                <Pressable
+                  key={r}
+                  onPress={() => setStopRounds(r)}
+                  style={[
+                    styles.miniPill,
+                    {
+                      borderColor: stopRounds === r ? colors.accent : colors.border,
+                      backgroundColor: stopRounds === r ? colors.accentSoft : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                    {r} {r === 1 ? 'RODADA' : 'RODADAS'}
+                  </Text>
+                </Pressable>
+              ))}
+              {([60, 90, 120] as const).map((sec) => (
+                <Pressable
+                  key={sec}
+                  onPress={() => setStopSeconds(sec)}
+                  style={[
+                    styles.miniPill,
+                    {
+                      borderColor: stopSeconds === sec ? colors.accent : colors.border,
+                      backgroundColor: stopSeconds === sec ? colors.accentSoft : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                    {sec}S
+                  </Text>
+                </Pressable>
+              ))}
+              <EditorialButton
+                label="Iniciar Stop"
+                disabled={stopCategories.length < 2}
+                onPress={() => {
+                  setShowStopConfig(false);
+                  void handleCreateGame('stop', {
+                    categories: stopCategories,
+                    rounds_total: stopRounds,
+                    round_seconds: stopSeconds,
+                  });
+                }}
+              />
+            </View>
           </View>
         ) : null}
       </EditorialCard>
@@ -1101,6 +1296,20 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
+  },
+  stopConfigBox: {
+    marginTop: SPACING.md,
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
+    gap: SPACING.sm,
+  },
+  stopCatInput: {
+    flex: 1,
+    minWidth: 150,
+    height: 40,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: SPACING.md,
   },
   miniPill: {
     borderWidth: 1,

@@ -13,21 +13,67 @@ from app.schemas.posts import (
     PostCommentResponse,
     PostCreateRequest,
     PostDetailResponse,
+    PostReactionSummary,
     PostResponse,
     PostUpdateRequest,
     PushTokenCreateRequest,
     PushTokenResponse,
+    ReactionKind,
     WidgetLatestResponse,
     WidgetPostSummary,
     WidgetSlot,
 )
+
+REACTION_KINDS_ORDER: tuple[ReactionKind, ...] = ("heart", "bookmark", "quote")
 
 
 def _avatar_thumb(upload_id: str | None) -> str | None:
     return f"/api/v1/uploads/{upload_id}?thumb=true" if upload_id else None
 
 
-def _to_post_response(row: dict[str, Any]) -> PostResponse:
+def _build_reaction_summaries(
+    rows: list[dict[str, Any]],
+    current_user_id: str | None,
+) -> list[PostReactionSummary]:
+    by_kind: dict[str, list[str]] = {}
+    for row in rows:
+        kind = str(row["kind"])
+        by_kind.setdefault(kind, []).append(str(row["user_id"]))
+
+    summaries: list[PostReactionSummary] = []
+    for kind in REACTION_KINDS_ORDER:
+        user_ids = by_kind.get(kind)
+        if not user_ids:
+            continue
+        summaries.append(
+            PostReactionSummary(
+                kind=kind,
+                count=len(user_ids),
+                reacted_by_me=bool(current_user_id and current_user_id in user_ids),
+                user_ids=user_ids,
+            )
+        )
+    return summaries
+
+
+def load_reactions_by_post(
+    conn: sqlite3.Connection,
+    post_ids: list[str],
+    *,
+    current_user_id: str | None,
+) -> dict[str, list[PostReactionSummary]]:
+    raw_by_post = posts_repo.list_reactions_for_posts(conn, post_ids)
+    return {
+        pid: _build_reaction_summaries(raw_by_post.get(pid, []), current_user_id)
+        for pid in post_ids
+    }
+
+
+def _to_post_response(
+    row: dict[str, Any],
+    *,
+    reactions: list[PostReactionSummary] | None = None,
+) -> PostResponse:
     photo_id = row.get("photo_upload_id")
     audio_id = row.get("audio_upload_id")
     raw_audio_dur = row.get("audio_duration_sec")
@@ -53,6 +99,7 @@ def _to_post_response(row: dict[str, Any]) -> PostResponse:
         is_favorite=bool(row.get("is_favorite", 0)),
         taken_at=row["taken_at"],
         comments_count=int(row.get("comments_count") or 0),
+        reactions=reactions if reactions is not None else [],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -94,6 +141,7 @@ def list_posts(
     favorite: bool | None = None,
     limit: int,
     offset: int,
+    current_user_id: str | None = None,
 ) -> PaginatedPostsResponse:
     rows, total = posts_repo.list_posts(
         conn,
@@ -103,8 +151,16 @@ def list_posts(
         limit=limit,
         offset=offset,
     )
+    reactions_by_post = load_reactions_by_post(
+        conn,
+        [str(r["id"]) for r in rows],
+        current_user_id=current_user_id,
+    )
     return PaginatedPostsResponse(
-        items=[_to_post_response(r) for r in rows],
+        items=[
+            _to_post_response(r, reactions=reactions_by_post.get(str(r["id"]), []))
+            for r in rows
+        ],
         total=total,
         limit=limit,
         offset=offset,
@@ -142,12 +198,22 @@ def create_post(
     return _to_post_response(row), widget_updated_at
 
 
-def get_post_detail(conn: sqlite3.Connection, post_id: str) -> PostDetailResponse:
+def get_post_detail(
+    conn: sqlite3.Connection,
+    post_id: str,
+    *,
+    current_user_id: str | None = None,
+) -> PostDetailResponse:
     row = posts_repo.get_by_id(conn, post_id)
     if row is None:
         raise AppError(status_code=404, code="POST_NOT_FOUND", message="Post não encontrado.")
     comments = posts_repo.list_comments(conn, post_id)
-    base = _to_post_response(row)
+    reactions_by_post = load_reactions_by_post(
+        conn,
+        [post_id],
+        current_user_id=current_user_id,
+    )
+    base = _to_post_response(row, reactions=reactions_by_post.get(post_id, []))
     return PostDetailResponse(
         **base.model_dump(),
         comments=[_to_comment_response(c) for c in comments],
@@ -209,8 +275,59 @@ def update_post(
         ) from exc
 
     assert updated is not None
+    reactions_by_post = load_reactions_by_post(
+        conn,
+        [post_id],
+        current_user_id=current_user["id"],
+    )
     widget_updated_at = now_iso if should_refresh_widget else None
-    return _to_post_response(updated), widget_updated_at
+    return (
+        _to_post_response(updated, reactions=reactions_by_post.get(post_id, [])),
+        widget_updated_at,
+    )
+
+
+def toggle_reaction(
+    conn: sqlite3.Connection,
+    *,
+    post_id: str,
+    kind: ReactionKind,
+    current_user: dict[str, Any],
+) -> list[PostReactionSummary]:
+    if posts_repo.get_by_id(conn, post_id) is None:
+        raise AppError(status_code=404, code="POST_NOT_FOUND", message="Post não encontrado.")
+    posts_repo.toggle_reaction(
+        conn,
+        post_id=post_id,
+        user_id=current_user["id"],
+        kind=kind,
+    )
+    return load_reactions_by_post(
+        conn,
+        [post_id],
+        current_user_id=current_user["id"],
+    ).get(post_id, [])
+
+
+def pin_post_to_widget(
+    conn: sqlite3.Connection,
+    *,
+    post_id: str,
+    current_user: dict[str, Any],
+) -> WidgetLatestResponse:
+    existing = posts_repo.get_by_id(conn, post_id)
+    if existing is None:
+        raise AppError(status_code=404, code="POST_NOT_FOUND", message="Post não encontrado.")
+    now_iso = utc_now_iso()
+    posts_repo.upsert_widget_slots(
+        conn,
+        post_id=existing["id"],
+        author_id=existing["author_id"],
+        author_role=existing["author_role"],
+        updated_at=now_iso,
+        commit=True,
+    )
+    return get_widget_latest(conn, slot="latest_any")
 
 
 def delete_post(

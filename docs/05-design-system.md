@@ -28,6 +28,8 @@ O aplicativo utiliza **exclusivamente o tema claro Papel e Tinta**. Não existe 
 | `boardDark` | `#C6B9A6` | Casas escuras dos tabuleiros |
 | `onAccent` | `#FFFDFA` | Texto sobre botões primários |
 
+Paleta editorial permitida para cores de **múltiplas listas (`checklist_lists`)**: `#B85D43`, `#4A6B82`, `#C28E36`, `#3D6B4F` e `#6B665E`.
+
 ---
 
 ## 2. Tipografia
@@ -63,7 +65,7 @@ Três famílias carregadas via `@expo-google-fonts/*` em `mobile/src/theme/token
   - `control`: `4px`
   - `badge`: `2px`
   - `image`: `2px`
-- **Alinhamento de filtros e busca:** botões de filtro, seletores compactos e campos de busca em barras horizontais compartilham altura fixa **`height: 34`** para manter alinhamento vertical limpo em todas as telas (Diário, Fotos, Lugares, controles de áudio).
+- **Alinhamento de filtros e busca:** botões de filtro, seletores compactos e campos de busca em barras horizontais compartilham altura fixa **`height: 34`** para manter alinhamento vertical limpo em todas as telas (Diário, Fotos, Lugares, Listas, Desejos, Trilha, Viagens e controles de áudio).
 - **Profundidade:** zero sombras pesadas e zero gradientes; hierarquia apenas por contraste entre `bg` e `surface`, bordas `1px solid border` e espaço em branco.
 - **Assets oficiais (`mobile/assets/`):**
   - `icon.png` — ícone principal do app e favicon Web na estética Papel e Tinta.
@@ -71,8 +73,8 @@ Três famílias carregadas via `@expo-google-fonts/*` em `mobile/src/theme/token
   - `splash.png` — tela de abertura em modo `contain` sobre fundo `#F7F4EE`.
 
 ### Navegação (`mobile/src/App.tsx`)
-- **Desktop / Web:** barra com `Diário`, `Agenda`, `Fotos`, `Estante`, `Lugares`, `Lista`, `Marcos`, `Cápsulas`, `Edições`, `Jogos` e acesso ao `Perfil`.
-- **Mobile:** abas primárias (`Diário`, `Estante`, `Jogos`, `Cápsulas`) e menu `Mais` (`Agenda`, `Fotos`, `Lista`, `Lugares`, `Marcos`, `Edições`, `Perfil`).
+- **Desktop / Web (`width > 768`):** barra superior com 7 abas principais (`Diário`, `Fotos`, `Estante`, `Lista`, `Agenda`, `Cápsulas`, `Jogos`) mais o botão **`MAIS`**, que abre modal com `Lugares`, `Marcos`, `Edições`, `Desejos`, `Trilha`, `Viagens` e `Perfil`.
+- **Mobile:** 4 abas primárias (`Diário`, `Estante`, `Jogos`, `Cápsulas`) e menu `Mais` (`Agenda`, `Fotos`, `Lista`, `Lugares`, `Viagens`, `Marcos`, `Edições`, `Desejos`, `Trilha`, `Perfil`).
 
 ---
 
@@ -88,10 +90,14 @@ Três famílias carregadas via `@expo-google-fonts/*` em `mobile/src/theme/token
 
 ## 5. Componentes Principais
 
-- **Fichas de Estante (`collection_items`):** tag retangular de status, capa com borda `1px` (`2px` radius), indicador de favorito, título em `Newsreader`, notas lado a lado em `IBM Plex Mono` (`partnerA`, `partnerB`, `MÉDIA`) e resenhas separadas por linha `1px`.
-- **Diário, Recados e Notas de Voz (`posts`):** moldura limpa para fotos e rabiscos; recados com barra lateral `3px` na cor do autor e rótulo discreto `No widget` quando `send_to_widget = true`; player/gravador compacto (`AudioNoteControls`) seguindo `height: 34` e `IBM Plex Mono` para duração.
-- **Álbum de Fotos (`photos`):** grade mensal editorial, filtros alinhados em `34px`, visualizador com cruzamento **"Nesse mesmo dia"** e modo Slide.
-- **Agenda (`calendar`):** visão mensal unificada com marcadores sóbrios para compromissos, marcos, cápsulas, planejador e lugares.
+- **Fichas de Estante (`collection_items`):** tag retangular de status, capa com borda `1px` (`2px` radius), indicador de favorito, etiquetas `#tag`, título em `Newsreader`, notas lado a lado em `IBM Plex Mono` (`partnerA`, `partnerB`, `MÉDIA`) e resenhas separadas por linha `1px`.
+- **Diário, Recados, Reações e Notas de Voz (`posts`):** moldura limpa para fotos e rabiscos; recados com barra lateral `3px` na cor do autor e rótulo discreto `No widget` quando `send_to_widget = true`; ação linear de fixação no widget (`pin-widget`); reações lineares discretas (`heart`, `bookmark`, `quote`) com `lucide-react-native` sem emojis; etiquetas `#tag`; player/gravador compacto (`AudioNoteControls`) seguindo `height: 34` e `IBM Plex Mono` para duração.
+- **Múltiplas Listas (`checklist_lists`):** seletor horizontal de listas com marcador discreto na cor Papel e Tinta escolhida e contador tabular de pendências.
+- **Lista de Desejos (`wishlist_items`):** cartões sob borda `1px` com status (`aberto`, `comprado`, `entregue`), destinatário e indicação discreta (`Lock`) quando o item é secreto e visível apenas para o autor.
+- **Trilha Sonora (`soundtrack_tracks`):** lista editorial com título em `Newsreader`, artista, data em `IBM Plex Mono`, nota da memória e ação de favorito/link externo.
+- **Diário de Viagens (`trips`):** capa horizontal com borda fina, período em `IBM Plex Mono`, contadores agregados (fotos, registros, lugares, pendências) e abas/seções limpas para o conteúdo da viagem.
+- **Álbum de Fotos (`photos`):** grade mensal editorial, filtros alinhados em `34px`, etiquetas `#tag`, visualizador com cruzamento **"Nesse mesmo dia"** e modo Slide.
+- **Agenda (`calendar`):** visão mensal unificada com marcadores sóbrios para compromissos, marcos (incluindo aniversários anuais), cápsulas, planejador e lugares.
 - **Cápsulas do Tempo (`time_capsules`):** lacradas com borda tracejada (`1px dashed borderStrong`), ícone `Lock` e contagem regressiva em `IBM Plex Mono`; liberadas com borda sólida `accent` e botão sóbrio *"Abrir cápsula"*.
 - **Edições (Retrospectivas) e Caderno do Ano:** cabeçalho de revista com período em `IBM Plex Mono`, título `display`, números tabulares separados por linhas `1px` e versão HTML imprimível.
 - **Jogos:** tabuleiros em `boardLight` (`#EFEAE0`) e `boardDark` (`#C6B9A6`), contorno `2px` em `accent` para destaque de lance, notação e timers em `IBM Plex Mono`.
@@ -106,7 +112,7 @@ Três famílias carregadas via `@expo-google-fonts/*` em `mobile/src/theme/token
 Qualquer alteração que viole os itens abaixo deve ser rejeitada:
 
 1. **Dark mode:** proibido adicionar tema escuro ou alternador de tema.
-2. **Emojis em UI:** zero emojis em menus, botões, títulos, tags, placeholders, notificações internas ou estados vazios.
+2. **Emojis em UI:** zero emojis em menus, botões, títulos, tags, reações, placeholders, notificações internas ou estados vazios.
 3. **`" & "` em textos de UI:** nunca use o caractere `&` entre palavras em títulos, rótulos ou mensagens visíveis; use sempre `" e "`.
 4. **Placeholders `"Ex.:"`:** nunca use prefixos `"Ex.:"` em campos de texto ou formulários.
 5. **Ícone `Sparkles` e similares:** proibido `Sparkles`, `Wand` ou metáforas de mágica/IA.

@@ -22,12 +22,15 @@ import {
   Calendar,
   CalendarDays,
   CheckSquare,
+  Compass,
   Feather,
   Gamepad2,
+  Gift,
   Image as ImageIcon,
   Lock,
   MapPin,
   MoreHorizontal,
+  Music,
   Search,
   User,
   X,
@@ -60,6 +63,9 @@ import { PhotosScreen } from './screens/PhotosScreen';
 import { PlacesScreen } from './screens/PlacesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { RetrospectivesScreen } from './screens/RetrospectivesScreen';
+import { SoundtrackScreen } from './screens/SoundtrackScreen';
+import { TripsScreen } from './screens/TripsScreen';
+import { WishlistScreen } from './screens/WishlistScreen';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import { ICON_STROKE_WIDTH, FONTS, RADII, SPACING, TYPOGRAPHY } from './theme/tokens';
 
@@ -69,24 +75,24 @@ type TabKey =
   | 'photos'
   | 'collections'
   | 'places'
+  | 'trips'
   | 'milestones'
   | 'checklist'
   | 'capsules'
   | 'retrospectives'
+  | 'wishlist'
+  | 'soundtrack'
   | 'games'
   | 'profile';
 
 const DESKTOP_NAV_ITEMS: { key: Exclude<TabKey, 'profile'>; label: string; Icon: typeof Feather }[] =
   [
     { key: 'feed', label: 'Diário', Icon: Feather },
-    { key: 'calendar', label: 'Agenda', Icon: CalendarDays },
     { key: 'photos', label: 'Fotos', Icon: ImageIcon },
     { key: 'collections', label: 'Estante', Icon: BookOpen },
-    { key: 'places', label: 'Lugares', Icon: MapPin },
     { key: 'checklist', label: 'Lista', Icon: CheckSquare },
-    { key: 'milestones', label: 'Marcos', Icon: Calendar },
+    { key: 'calendar', label: 'Agenda', Icon: CalendarDays },
     { key: 'capsules', label: 'Cápsulas', Icon: Lock },
-    { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
     { key: 'games', label: 'Jogos', Icon: Gamepad2 },
   ];
 
@@ -102,18 +108,36 @@ const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
   { key: 'photos', label: 'Fotos', Icon: ImageIcon },
   { key: 'checklist', label: 'Lista', Icon: CheckSquare },
   { key: 'places', label: 'Lugares', Icon: MapPin },
+  { key: 'trips', label: 'Viagens', Icon: Compass },
   { key: 'milestones', label: 'Marcos', Icon: Calendar },
   { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
+  { key: 'wishlist', label: 'Desejos', Icon: Gift },
+  { key: 'soundtrack', label: 'Trilha', Icon: Music },
   { key: 'profile', label: 'Perfil', Icon: User },
 ];
+
+const DESKTOP_MORE_KEYS = new Set<TabKey>([
+  'places',
+  'trips',
+  'milestones',
+  'retrospectives',
+  'wishlist',
+  'soundtrack',
+  'profile',
+]);
+
+const DESKTOP_MORE_ITEMS = MORE_ITEMS.filter((item) => DESKTOP_MORE_KEYS.has(item.key));
 
 const MORE_TAB_KEYS = new Set<TabKey>([
   'calendar',
   'photos',
   'checklist',
   'places',
+  'trips',
   'milestones',
   'retrospectives',
+  'wishlist',
+  'soundtrack',
   'profile',
 ]);
 
@@ -198,6 +222,8 @@ function AppShell() {
 
   const partnerColor = user.role === 'partner_a' ? colors.partnerA : colors.partnerB;
   const isMoreActive = MORE_TAB_KEYS.has(tab);
+  const isDesktopMoreActive = DESKTOP_MORE_KEYS.has(tab);
+  const activeMoreItems = isDesktop ? DESKTOP_MORE_ITEMS : MORE_ITEMS;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
@@ -244,6 +270,33 @@ function AppShell() {
                   </Pressable>
                 );
               })}
+
+              <Pressable
+                onPress={() => setMoreOpen(true)}
+                accessibilityLabel="Abrir mais seções"
+                style={[
+                  styles.desktopNavItem,
+                  { borderBottomColor: isDesktopMoreActive ? colors.accent : 'transparent' },
+                ]}
+              >
+                <MoreHorizontal
+                  size={14}
+                  color={isDesktopMoreActive ? colors.accent : colors.textSecondary}
+                  strokeWidth={ICON_STROKE_WIDTH}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    TYPOGRAPHY.monoSmall,
+                    {
+                      color: isDesktopMoreActive ? colors.accent : colors.textSecondary,
+                      fontSize: 10,
+                    },
+                  ]}
+                >
+                  MAIS
+                </Text>
+              </Pressable>
             </View>
           ) : null}
 
@@ -303,10 +356,13 @@ function AppShell() {
           {tab === 'photos' ? <PhotosScreen onNavigate={(target) => setTab(target)} /> : null}
           {tab === 'collections' ? <CollectionsScreen currentUser={user} /> : null}
           {tab === 'places' ? <PlacesScreen currentUser={user} /> : null}
+          {tab === 'trips' ? <TripsScreen /> : null}
           {tab === 'checklist' ? <ChecklistScreen /> : null}
           {tab === 'milestones' ? <MilestonesScreen /> : null}
           {tab === 'capsules' ? <CapsulesScreen /> : null}
           {tab === 'retrospectives' ? <RetrospectivesScreen /> : null}
+          {tab === 'wishlist' ? <WishlistScreen currentUser={user} /> : null}
+          {tab === 'soundtrack' ? <SoundtrackScreen /> : null}
           {tab === 'games' ? <GamesScreen currentUser={user} /> : null}
           {tab === 'profile' ? (
             <ProfileScreen
@@ -409,7 +465,7 @@ function AppShell() {
               </Pressable>
             </View>
             <HairlineDivider />
-            {MORE_ITEMS.map(({ key, label, Icon }) => {
+            {activeMoreItems.map(({ key, label, Icon }) => {
               const active = tab === key;
               return (
                 <Pressable

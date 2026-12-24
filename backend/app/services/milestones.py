@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.errors import AppError
 from app.repositories import milestones as milestones_repo
@@ -11,6 +12,12 @@ from app.schemas.milestones import (
     MilestoneResponse,
     MilestoneUpdateRequest,
 )
+
+SAO_PAULO_TZ = ZoneInfo("America/Sao_Paulo")
+
+
+def _today_br() -> date:
+    return datetime.now(SAO_PAULO_TZ).date()
 
 
 def _safe_replace_year(base_date: date, target_year: int) -> date:
@@ -67,7 +74,7 @@ def _to_response(row: dict[str, Any], today: date) -> MilestoneResponse:
 
 
 def list_milestones(conn: sqlite3.Connection) -> list[MilestoneResponse]:
-    today = datetime.now(UTC).date()
+    today = _today_br()
     return [_to_response(r, today) for r in milestones_repo.list_all(conn)]
 
 
@@ -90,7 +97,7 @@ def create_milestone(
         kind=payload.kind,
         created_by=user_id,
     )
-    return _to_response(row, datetime.now(UTC).date())
+    return _to_response(row, _today_br())
 
 
 def update_milestone(
@@ -112,7 +119,7 @@ def update_milestone(
 
     updated = milestones_repo.update_milestone(conn, milestone_id=milestone_id, updates=updates)
     assert updated is not None
-    return _to_response(updated, datetime.now(UTC).date())
+    return _to_response(updated, _today_br())
 
 
 def delete_milestone(conn: sqlite3.Connection, milestone_id: str) -> None:

@@ -19,6 +19,7 @@ from app.routers import calendar as calendar_router
 from app.routers import capsules as capsules_router
 from app.routers import checklist as checklist_router
 from app.routers import collections as collections_router
+from app.routers import export_archive as export_archive_router
 from app.routers import games as games_router
 from app.routers import health as health_router
 from app.routers import milestones as milestones_router
@@ -27,7 +28,11 @@ from app.routers import places as places_router
 from app.routers import posts as posts_router
 from app.routers import retrospectives as retrospectives_router
 from app.routers import search as search_router
+from app.routers import soundtrack as soundtrack_router
+from app.routers import tags as tags_router
+from app.routers import trips as trips_router
 from app.routers import uploads as uploads_router
+from app.routers import wishlist as wishlist_router
 from app.routers import ws as ws_router
 from app.services.auth import bootstrap_couple_users
 from app.services.collections import seed_default_collections
@@ -107,10 +112,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(capsules_router.router)
     app.include_router(calendar_router.router)
     app.include_router(retrospectives_router.router)
+    app.include_router(export_archive_router.router)
     app.include_router(milestones_router.router)
     app.include_router(places_router.router)
     app.include_router(photos_router.router)
     app.include_router(checklist_router.router)
+    app.include_router(wishlist_router.router)
+    app.include_router(soundtrack_router.router)
+    app.include_router(trips_router.router)
+    app.include_router(tags_router.router)
     app.include_router(search_router.router)
     app.include_router(games_router.router)
     app.include_router(ws_router.router)

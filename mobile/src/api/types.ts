@@ -115,6 +115,14 @@ export interface PaginatedResponse<T> {
 }
 
 export type PostKind = 'diary' | 'note';
+export type PostReactionKind = 'heart' | 'bookmark' | 'quote';
+
+export interface PostReactionSummary {
+  kind: PostReactionKind;
+  count: number;
+  reacted_by_me: boolean;
+  user_ids: string[];
+}
 
 export interface PostComment {
   id: string;
@@ -148,6 +156,7 @@ export interface Post {
   is_favorite: boolean;
   taken_at: string | null;
   comments_count: number;
+  reactions?: PostReactionSummary[];
   created_at: string;
   updated_at: string;
 }
@@ -341,8 +350,21 @@ export interface OnThisDayPost extends Post {
   years_ago: number;
 }
 
+export interface ChecklistList {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+  pending_count: number;
+  total_count: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ChecklistItem {
   id: string;
+  list_id?: string | null;
   text: string;
   is_done: boolean;
   created_by: string;
@@ -351,7 +373,72 @@ export interface ChecklistItem {
   done_at: string | null;
 }
 
-export type SearchResultType = 'post' | 'item' | 'place' | 'milestone';
+export type WishlistForRole = 'partner_a' | 'partner_b' | 'both';
+export type WishlistStatus = 'aberto' | 'comprado' | 'entregue';
+
+export interface WishlistItem {
+  id: string;
+  title: string;
+  for_role: WishlistForRole;
+  url: string | null;
+  price_hint: string | null;
+  notes: string | null;
+  status: WishlistStatus;
+  is_secret: boolean;
+  created_by: string;
+  author_display_name: string;
+  author_role: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SoundtrackTrack {
+  id: string;
+  title: string;
+  artist: string;
+  link_url: string | null;
+  memory_date: string | null;
+  why_note: string | null;
+  is_favorite: boolean;
+  created_by: string;
+  author_display_name: string;
+  author_role: PartnerRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SoundtrackTrackCreatePayload {
+  title: string;
+  artist: string;
+  link_url?: string | null;
+  memory_date?: string | null;
+  why_note?: string | null;
+  is_favorite?: boolean;
+}
+
+export interface SoundtrackTrackUpdatePayload {
+  title?: string;
+  artist?: string;
+  link_url?: string | null;
+  memory_date?: string | null;
+  why_note?: string | null;
+  is_favorite?: boolean;
+}
+
+export type TagEntityType = 'post' | 'photo' | 'item';
+
+export interface TagSummary {
+  tag: string;
+  count: number;
+}
+
+export interface EntityTagsResponse {
+  entity_type: TagEntityType;
+  entity_id: string;
+  tags: string[];
+}
+
+export type SearchResultType = 'post' | 'photo' | 'item' | 'place' | 'milestone';
 
 export interface SearchHit {
   id: string;
@@ -363,9 +450,11 @@ export interface SearchHit {
 
 export interface GlobalSearchResponse {
   query: string;
+  tag?: string | null;
   total: number;
   results: {
     posts: SearchHit[];
+    photos: SearchHit[];
     items: SearchHit[];
     places: SearchHit[];
     milestones: SearchHit[];
@@ -442,4 +531,114 @@ export interface CalendarEntry {
 export interface CalendarResponse {
   month: string;
   items: CalendarEntry[];
+}
+
+export interface TripSummary {
+  id: string;
+  title: string;
+  destination: string | null;
+  start_date: string;
+  end_date: string;
+  cover_upload_id: string | null;
+  cover_url: string | null;
+  cover_thumb_url: string | null;
+  checklist_list_id: string | null;
+  checklist_list_name: string | null;
+  notes: string | null;
+  photos_count: number;
+  posts_count: number;
+  places_count: number;
+  checklist_pending_count: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TripPhotoItem {
+  id: string;
+  upload_id: string;
+  url: string;
+  thumb_url: string;
+  caption: string | null;
+  taken_date: string;
+  kind: PhotoKind;
+  place_id: string | null;
+  place_name: string | null;
+  post_id: string | null;
+  is_favorite: boolean;
+  created_by: string;
+  author_display_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TripPostItem {
+  id: string;
+  author_id: string;
+  author_role: PartnerRole;
+  author_display_name: string;
+  author_accent_color: string;
+  kind: PostKind;
+  body: string;
+  photo_upload_id: string | null;
+  photo_url: string | null;
+  photo_thumb_url: string | null;
+  taken_at: string | null;
+  created_at: string;
+}
+
+export interface TripPlaceItem {
+  id: string;
+  name: string;
+  category: string;
+  location_text: string | null;
+  status: string;
+  visit_date: string | null;
+  photo_upload_id: string | null;
+  photo_url: string | null;
+  photo_thumb_url: string | null;
+  rating_a: number | null;
+  rating_b: number | null;
+  rating_avg: number | null;
+  notes_a: string | null;
+  notes_b: string | null;
+}
+
+export interface TripChecklistItem {
+  id: string;
+  list_id: string | null;
+  text: string;
+  is_done: boolean;
+  created_by: string;
+  done_by: string | null;
+  created_at: string;
+  done_at: string | null;
+}
+
+export interface TripDetail extends TripSummary {
+  photos: TripPhotoItem[];
+  posts: TripPostItem[];
+  places: TripPlaceItem[];
+  checklist_items: TripChecklistItem[];
+}
+
+export interface TripCreatePayload {
+  title: string;
+  destination?: string | null;
+  start_date: string;
+  end_date: string;
+  cover_upload_id?: string | null;
+  checklist_list_id?: string | null;
+  create_checklist?: boolean;
+  notes?: string | null;
+}
+
+export interface TripUpdatePayload {
+  title?: string;
+  destination?: string | null;
+  start_date?: string;
+  end_date?: string;
+  cover_upload_id?: string | null;
+  checklist_list_id?: string | null;
+  notes?: string | null;
 }

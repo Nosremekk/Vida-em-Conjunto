@@ -8,6 +8,18 @@ PostKind = Literal["diary", "note"]
 PartnerRole = Literal["partner_a", "partner_b"]
 WidgetSlot = Literal["latest_any", "latest_partner_a", "latest_partner_b"]
 DevicePlatform = Literal["android", "ios", "web"]
+ReactionKind = Literal["heart", "bookmark", "quote"]
+
+
+class PostReactionToggleRequest(BaseModel):
+    kind: ReactionKind
+
+
+class PostReactionSummary(BaseModel):
+    kind: ReactionKind
+    count: int
+    reacted_by_me: bool
+    user_ids: list[str]
 
 
 class PostCreateRequest(BaseModel):
@@ -78,6 +90,7 @@ class PostResponse(BaseModel):
     is_favorite: bool = False
     taken_at: str | None = None
     comments_count: int = 0
+    reactions: list[PostReactionSummary] = Field(default_factory=list)
     created_at: str
     updated_at: str
 

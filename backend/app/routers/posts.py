@@ -16,6 +16,8 @@ from app.schemas.posts import (
     PostCreateRequest,
     PostDetailResponse,
     PostKind,
+    PostReactionSummary,
+    PostReactionToggleRequest,
     PostResponse,
     PostUpdateRequest,
     PushTokenCreateRequest,
@@ -36,7 +38,7 @@ class OnThisDayPostResponse(PostResponse):
 
 @router.get("/feed/on-this-day", response_model=list[OnThisDayPostResponse])
 def get_on_this_day(
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     conn: DbDep,
     ref_date: str | None = None,
 ) -> list[OnThisDayPostResponse]:
@@ -69,6 +71,12 @@ def get_on_this_day(
         """,
         (mm_dd, ref_year),
     ).fetchall()
+
+    reactions_by_post = posts_service.load_reactions_by_post(
+        conn,
+        [str(r["id"]) for r in rows],
+        current_user_id=current_user["id"],
+    )
 
     results: list[OnThisDayPostResponse] = []
     for r in rows:
@@ -103,6 +111,7 @@ def get_on_this_day(
                 is_favorite=bool(row_dict.get("is_favorite", 0)),
                 taken_at=row_dict["taken_at"],
                 comments_count=int(row_dict["comments_count"] or 0),
+                reactions=reactions_by_post.get(str(row_dict["id"]), []),
                 created_at=row_dict["created_at"],
                 updated_at=row_dict["updated_at"],
                 years_ago=years_ago,
@@ -113,7 +122,7 @@ def get_on_this_day(
 
 @router.get("/posts", response_model=PaginatedPostsResponse)
 def list_posts(
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     conn: DbDep,
     kind: PostKind | None = None,
     author_role: PartnerRole | None = None,
@@ -128,6 +137,7 @@ def list_posts(
         favorite=favorite,
         limit=limit,
         offset=offset,
+        current_user_id=current_user["id"],
     )
 
 
@@ -200,10 +210,14 @@ async def create_post(
 @router.get("/posts/{post_id}", response_model=PostDetailResponse)
 def get_post(
     post_id: str,
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     conn: DbDep,
 ) -> PostDetailResponse:
-    return posts_service.get_post_detail(conn, post_id)
+    return posts_service.get_post_detail(
+        conn,
+        post_id,
+        current_user_id=current_user["id"],
+    )
 
 
 @router.patch("/posts/{post_id}", response_model=PostResponse)
@@ -263,6 +277,67 @@ def delete_post(
 ) -> Response:
     posts_service.delete_post(conn, post_id=post_id, current_user=current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/posts/{post_id}/reactions",
+    response_model=list[PostReactionSummary],
+)
+async def toggle_post_reaction(
+    post_id: str,
+    payload: PostReactionToggleRequest,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+    ws_manager: WsManagerDep,
+) -> list[PostReactionSummary]:
+    reactions = posts_service.toggle_reaction(
+        conn,
+        post_id=post_id,
+        kind=payload.kind,
+        current_user=current_user,
+    )
+    await ws_manager.broadcast(
+        event="post.updated",
+        payload={"post_id": post_id},
+    )
+    return reactions
+
+
+@router.post(
+    "/posts/{post_id}/pin-widget",
+    response_model=WidgetLatestResponse,
+)
+async def pin_post_to_widget(
+    post_id: str,
+    current_user: CurrentUserDep,
+    conn: DbDep,
+    ws_manager: WsManagerDep,
+    push_service: PushServiceDep,
+) -> WidgetLatestResponse:
+    widget = posts_service.pin_post_to_widget(
+        conn,
+        post_id=post_id,
+        current_user=current_user,
+    )
+    if widget.post is not None and widget.updated_at is not None:
+        await ws_manager.broadcast(
+            event="widget.updated",
+            payload={
+                "slot": "latest_any",
+                "post_id": widget.post.id,
+                "updated_at": widget.updated_at,
+            },
+        )
+        await push_service.notify_partner_widget_update(
+            conn,
+            author_role=current_user["role"],
+            payload=WidgetPushPayload(
+                slot="latest_any",
+                post_id=widget.post.id,
+                updated_at=widget.updated_at,
+            ),
+        )
+    return widget
 
 
 @router.post(

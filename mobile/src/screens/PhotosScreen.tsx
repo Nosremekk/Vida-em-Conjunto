@@ -43,6 +43,7 @@ import {
   StatusBanner,
 } from '../components/EditorialPrimitives';
 import { PhotoSlideshowModal } from '../components/PhotoSlideshowModal';
+import { TagSelector } from '../components/TagSelector';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
@@ -108,6 +109,8 @@ export function PhotosScreen({
   const columns = isDesktop ? 4 : 3;
 
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [tagsByPhoto, setTagsByPhoto] = useState<Record<string, string[]>>({});
+  const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
   const [kindFilter, setKindFilter] = useState<PhotoKindFilter>('photo');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -158,6 +161,19 @@ export function PhotosScreen({
       setError(null);
       if (!searchQuery.trim()) {
         await setCached(cacheKey, photoList.slice(0, 30));
+      }
+      const photoIds = photoList.map((p) => p.id);
+      const [tagsBatchRes, allTagsRes] = await Promise.allSettled([
+        photoIds.length > 0
+          ? api.getTagsByEntities('photo', photoIds)
+          : Promise.resolve({} as Record<string, string[]>),
+        api.listTags(),
+      ]);
+      if (tagsBatchRes.status === 'fulfilled') {
+        setTagsByPhoto(tagsBatchRes.value);
+      }
+      if (allTagsRes.status === 'fulfilled') {
+        setAvailableTags(allTagsRes.value.map((t) => t.tag));
       }
     } catch (err) {
       if (isNetworkFailure(err)) {
@@ -899,6 +915,27 @@ export function PhotosScreen({
                       </View>
                     </View>
                   ) : null}
+
+                  <View style={{ marginBottom: SPACING.md }}>
+                    <Text
+                      style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}
+                    >
+                      ETIQUETAS
+                    </Text>
+                    <TagSelector
+                      entityType="photo"
+                      entityId={activePhoto.id}
+                      initialTags={tagsByPhoto[activePhoto.id] ?? []}
+                      availableTags={availableTags}
+                      onChange={(nextTags) => {
+                        setTagsByPhoto((prev) => ({ ...prev, [activePhoto.id]: nextTags }));
+                        setAvailableTags((prev) => {
+                          const merged = new Set([...prev, ...nextTags]);
+                          return Array.from(merged);
+                        });
+                      }}
+                    />
+                  </View>
 
                   <View style={styles.rowBetween}>
                     <EditorialButton

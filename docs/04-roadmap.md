@@ -1,6 +1,6 @@
 # 04 — Roadmap de Implementação
 
-Este documento registra a evolução real do **Diário — Vida em Conjunto** entre as Fases 1 e 14.
+Este documento registra a evolução real do **Diário — Vida em Conjunto** entre as Fases 1 e 15.
 
 ---
 
@@ -16,7 +16,7 @@ Este documento registra a evolução real do **Diário — Vida em Conjunto** en
 
 ## Fases 7 a 10 — Widgets Nativos, Expansão de Jogos e Cadernos do Casal
 - **Fase 7 — Widgets Nativos Android, Backup e Deploy:** `CoupleNoteWidget` e `MilestonesWidget` (`react-native-android-widget`), suporte opcional a push/notificações `ntfy` self-hosted, `scripts/backup.sh` (backup atômico WAL + uploads) e pipeline de deploy.
-- **Fase 8 — Novos Jogos e Polimento de Turnos:** adição de motores plugáveis ao `GAME_ENGINES`: `tictactoe` (Jogo da Velha), `checkers` (Dama), `quiz` (Quiz com resposta secreta), `sudoku` (cooperativo com modo lápis, desfazer e dicas), `termo` (cooperativo, diário e livre) e `battleship` (Batalha Naval com ocultação de frota). *(O arquivo `connect4_engine.py` permaneceu fora do registro oficial.)*
+- **Fase 8 — Novos Jogos e Polimento de Turnos:** adição de motores plugáveis ao `GAME_ENGINES`: `tictactoe` (Jogo da Velha), `checkers` (Dama), `quiz` (Quiz com resposta secreta), `sudoku` (cooperativo com modo lápis, desfazer e dicas), `termo` (cooperativo, diário e livre) e `battleship` (Batalha Naval com ocultação de frota). *(O legado não registrado `connect4_engine.py` foi posteriormente removido na Fase 15.)*
 - **Fase 9 — Datas e Marcos e Caderno de Lugares:** migração `003_milestones_and_places.sql` (`milestones`, `places`, `v_place_stats`) e telas dedicadas de Marcos e Lugares.
 - **Fase 10 — Lista Compartilhada, Busca Global, Rabiscos e Status do Dia:** migração `004_checklist.sql` (`checklist_items` com tempo real `checklist.updated`), migração `005_status_note.sql` (`users.status_note` e `status_updated_at`), busca unificada (`GET /api/v1/search`), caderno de desenho livre (**Rabisco**) no Feed, lembrete **"Neste dia"** (`GET /api/v1/feed/on-this-day`), `forca` (`hangman`), **Palavras Cruzadas** (`crossword`) e suporte a cache leve offline.
 
@@ -48,16 +48,31 @@ Este documento registra a evolução real do **Diário — Vida em Conjunto** en
 
 ---
 
-## Fase 14 — Notas de Voz, Agenda Unificada, Favoritos no Diário e Desenho e Adivinha *(em finalização)*
-- **Notas de voz (`008_audio_notes.sql`):** tabela `audio_uploads`, endpoints `POST /api/v1/audio`, `POST /api/v1/audio/base64` e `GET /api/v1/audio/{audio_id}`, suporte em `posts` e `time_capsules`, e mascaramento de `audio_upload_id` em `v_time_capsules_public` com bloqueio `403 CAPSULE_LOCKED`. Integração nativa com `expo-av` (requer novo `eas build` Android para ativar permissão de microfone e módulo nativo).
+## Fase 14 — Notas de Voz, Agenda Unificada, Favoritos no Diário e Desenho e Adivinha
+- **Notas de voz (`008_audio_notes.sql`):** tabela `audio_uploads`, endpoints `POST /api/v1/audio`, `POST /api/v1/audio/base64` e `GET /api/v1/audio/{audio_id}`, suporte em `posts` e `time_capsules`, e mascaramento de `audio_upload_id` em `v_time_capsules_public` com bloqueio `403 CAPSULE_LOCKED`. Integração nativa com `expo-av`.
 - **Agenda unificada (`009_calendar_events.sql`):** tabela `calendar_events`, endpoints `/api/v1/calendar` e `/api/v1/calendar/events` mesclando compromissos próprios com marcos, cápsulas, planejador e lugares, e evento WebSocket `calendar.updated`.
 - **Favoritos no Diário (`010_post_favorites.sql`):** coluna `is_favorite` em `posts` com filtro `?favorite=` em `GET /api/v1/posts`.
 - **11º jogo oficial (`drawguess` — Desenho e Adivinha):** motor registrado em `GAME_ENGINES` com ocultação da palavra secreta em `GET /api/v1/games/{game_id}` e no WebSocket `game.moved`.
 - **Status do dia com expiração diária:** regra de expiração diária para `users.status_note` / `status_updated_at` no fuso `America/Sao_Paulo`.
-- **Alinhamento documental:** atualização completa de `docs/01` a `docs/05` e `README.md`.
 
 ---
 
-## Próximos Passos Planejados (Pós-Fase 14)
-- Novo build nativo Android (`eas build --profile preview --platform android`) para habilitar `expo-av` e permissão de microfone no APK.
+## Fase 15 — Listas Múltiplas, Desejos, Trilha Sonora, Viagens, Reações, Etiquetas e Exportação Legível
+*(Sem novos jogos — permanecem os 11 motores oficiais em `GAME_ENGINES`.)*
+
+- **Múltiplas listas personalizadas (`011_checklist_lists.sql`):** tabela `checklist_lists` com cores da paleta Papel e Tinta (`#B85D43`, `#4A6B82`, `#C28E36`, `#3D6B4F`, `#6B665E`) e coluna `list_id` em `checklist_items`. Lista padrão `Geral` criada automaticamente na leitura, proteção `400 LAST_LIST` e sincronização via `checklist.updated`.
+- **Lista de Desejos e Presentes (`012_wishlist.sql`):** tabela `wishlist_items` (`for_role`, `url`, `price_hint`, `notes`, `status`, `is_secret`). Itens com `is_secret = 1` ficam visíveis apenas para o autor e nunca disparam broadcast WebSocket (`wishlist.updated`).
+- **Trilha Sonora do Casal (`013_soundtrack.sql`):** tabela `soundtrack_tracks` com link externo, data da memória, nota pessoal e favoritas, atualizada em tempo real via `soundtrack.updated`.
+- **Diário de Viagens (`014_trips.sql`):** tabela `trips` agregando fotos, registros do Diário e lugares pelo período `start_date..end_date`, com opção de criar automaticamente uma lista vinculada de roteiro e malas em `checklist_lists` (`trips.updated`).
+- **Reações lineares e fixação no widget (`015_post_reactions.sql`):** tabela `post_reactions` (`heart`, `bookmark`, `quote`), toggle via `POST /api/v1/posts/{id}/reactions` (`post.updated`) e fixação rápida via `POST /api/v1/posts/{id}/pin-widget` (`widget.updated`).
+- **Etiquetas `#tag` transversais (`016_entity_tags.sql`):** tabela `entity_tags` compartilhada entre `post`, `photo` e `item`, rotas `/api/v1/tags*`, suporte a `?tag=` e grupo `photos` em `GET /api/v1/search`.
+- **Exportação legível `.zip`:** rota `GET /api/v1/export/archive.zip` (`export_archive.py`) gerando arquivos `.md` legíveis acompanhados de fotos e áudios liberados, excluindo cápsulas lacradas e desejos secretos do outro parceiro.
+- **Limpeza de legado:** remoção dos arquivos não registrados `connect4_engine.py` e `Connect4Board.tsx`.
+- **Aniversários anuais no Calendário:** marcos `past` e `recurring_annual` passam a exibir `Aniversário de 1 ano`, `2 anos`, etc., na Agenda mensal (`GET /api/v1/calendar`).
+- **Reorganização da navegação desktop com menu `MAIS`:** barra superior enxuta com 7 abas principais (`Diário`, `Fotos`, `Estante`, `Lista`, `Agenda`, `Cápsulas`, `Jogos`) mais botão `MAIS` abrindo modal com `Lugares`, `Marcos`, `Edições`, `Desejos`, `Trilha`, `Viagens` e `Perfil`.
+
+---
+
+## Próximos Passos Planejados (Pós-Fase 15)
+- Novo build nativo Android (`eas build --profile preview --platform android`) caso ainda não tenha sido gerado após a inclusão de `expo-av` e permissão de microfone.
 - Avaliação de futura extensão iOS (WidgetKit) consumindo o mesmo contrato `/api/v1/widget/latest`.

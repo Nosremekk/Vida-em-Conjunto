@@ -3,8 +3,9 @@ from __future__ import annotations
 import calendar
 import sqlite3
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.errors import AppError
 from app.repositories import retrospectives as retro_repo
@@ -19,6 +20,8 @@ from app.schemas.retrospectives import (
     RetrospectiveSummary,
     RetrospectiveTimelineWeek,
 )
+
+SAO_PAULO_TZ = ZoneInfo("America/Sao_Paulo")
 
 
 def _parse_iso_date(value: str, field_name: str) -> date:
@@ -61,7 +64,7 @@ def resolve_period_range(
     anchor = (
         _parse_iso_date(ref_date, "ref_date")
         if ref_date is not None
-        else datetime.now(UTC).date()
+        else datetime.now(SAO_PAULO_TZ).date()
     )
 
     if period == "weekly":

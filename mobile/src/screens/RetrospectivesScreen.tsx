@@ -1,4 +1,4 @@
-import { BarChart3, Calendar, Image as ImageIcon, Printer } from 'lucide-react-native';
+import { Archive, BarChart3, Calendar, Image as ImageIcon, Printer } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Platform,
@@ -21,6 +21,7 @@ import {
   EmptyState,
   ErrorBanner,
   HairlineDivider,
+  StatusBanner,
 } from '../components/EditorialPrimitives';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
@@ -42,6 +43,8 @@ export function RetrospectivesScreen() {
   const [report, setReport] = useState<RetrospectiveResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingArchive, setExportingArchive] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadReport = useCallback(async () => {
@@ -96,6 +99,33 @@ export function RetrospectivesScreen() {
     }
   };
 
+  const handleExportArchiveZip = async () => {
+    setError(null);
+    setStatusMessage(null);
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+      setStatusMessage('O download completo do acervo em .zip está disponível na versão Web.');
+      return;
+    }
+
+    setExportingArchive(true);
+    try {
+      const { blob, filename } = await api.downloadArchiveZip();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatusMessage(`Acervo exportado: ${filename}.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao exportar acervo (.zip).');
+    } finally {
+      setExportingArchive(false);
+    }
+  };
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -108,17 +138,26 @@ export function RetrospectivesScreen() {
         />
       }
     >
-      <View style={styles.rowBetween}>
+      <View style={[styles.rowBetween, { flexWrap: 'wrap' }]}>
         <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Edições</Text>
-        {period === 'annual' ? (
+        <View style={[styles.row, { gap: SPACING.sm }]}>
           <EditorialButton
-            label={exporting ? 'Gerando...' : 'Exportar Caderno do Ano'}
+            label={exportingArchive ? 'Exportando...' : 'Exportar acervo (.zip)'}
             variant="secondary"
-            disabled={exporting}
-            icon={<Printer size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-            onPress={() => void handleExportYearBook()}
+            disabled={exportingArchive}
+            icon={<Archive size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+            onPress={() => void handleExportArchiveZip()}
           />
-        ) : null}
+          {period === 'annual' ? (
+            <EditorialButton
+              label={exporting ? 'Gerando...' : 'Exportar Caderno do Ano'}
+              variant="secondary"
+              disabled={exporting}
+              icon={<Printer size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+              onPress={() => void handleExportYearBook()}
+            />
+          ) : null}
+        </View>
       </View>
 
       <View style={[styles.row, { gap: SPACING.xs, marginVertical: SPACING.lg }]}>
@@ -167,6 +206,7 @@ export function RetrospectivesScreen() {
         </EditorialCard>
       ) : null}
 
+      <StatusBanner message={statusMessage} />
       <ErrorBanner message={error} />
 
       {!report ? (

@@ -15,6 +15,7 @@ import {
   OfflineBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
+import { TagSelector } from '../components/TagSelector';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
@@ -47,6 +48,8 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   >('planner');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [items, setItems] = useState<CollectionItem[]>([]);
+  const [tagsByItem, setTagsByItem] = useState<Record<string, string[]>>({});
+  const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const [showNewCol, setShowNewCol] = useState(false);
@@ -90,27 +93,44 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   const loadItems = useCallback(async () => {
     const cacheKey = `collection_items_${selectedCollectionId}_${onlyFavorites ? 'fav' : 'all'}`;
     try {
+      let loadedItems: CollectionItem[] = [];
       if (selectedCollectionId === 'favorites') {
         const res = await api.listFavoriteItems(100);
-        setItems(res.items);
+        loadedItems = res.items;
+        setItems(loadedItems);
         setOfflineMode(false);
         setError(null);
-        await setCached(cacheKey, res.items.slice(0, 25));
+        await setCached(cacheKey, loadedItems.slice(0, 25));
       } else if (selectedCollectionId === 'planner') {
         const res = await api.listPlanner();
         const filtered = onlyFavorites ? res.items.filter((i) => i.is_favorite) : res.items;
-        setItems(filtered);
+        loadedItems = filtered;
+        setItems(loadedItems);
         setOfflineMode(false);
         setError(null);
-        await setCached(cacheKey, filtered.slice(0, 25));
+        await setCached(cacheKey, loadedItems.slice(0, 25));
       } else {
         const res = await api.listCollectionItems(selectedCollectionId, {
           favorite: onlyFavorites || undefined,
         });
-        setItems(res.items);
+        loadedItems = res.items;
+        setItems(loadedItems);
         setOfflineMode(false);
         setError(null);
-        await setCached(cacheKey, res.items.slice(0, 25));
+        await setCached(cacheKey, loadedItems.slice(0, 25));
+      }
+      const itemIds = loadedItems.map((i) => i.id);
+      const [tagsBatchRes, allTagsRes] = await Promise.allSettled([
+        itemIds.length > 0
+          ? api.getTagsByEntities('item', itemIds)
+          : Promise.resolve({} as Record<string, string[]>),
+        api.listTags(),
+      ]);
+      if (tagsBatchRes.status === 'fulfilled') {
+        setTagsByItem(tagsBatchRes.value);
+      }
+      if (allTagsRes.status === 'fulfilled') {
+        setAvailableTags(allTagsRes.value.map((t) => t.tag));
       }
     } catch (err) {
       if (isNetworkFailure(err)) {
@@ -604,6 +624,22 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                 </Text>
               </View>
             ) : null}
+
+            <View style={{ marginTop: SPACING.md }}>
+              <TagSelector
+                entityType="item"
+                entityId={item.id}
+                initialTags={tagsByItem[item.id] ?? []}
+                availableTags={availableTags}
+                onChange={(nextTags) => {
+                  setTagsByItem((prev) => ({ ...prev, [item.id]: nextTags }));
+                  setAvailableTags((prev) => {
+                    const merged = new Set([...prev, ...nextTags]);
+                    return Array.from(merged);
+                  });
+                }}
+              />
+            </View>
 
             <HairlineDivider style={{ marginVertical: SPACING.md }} />
 

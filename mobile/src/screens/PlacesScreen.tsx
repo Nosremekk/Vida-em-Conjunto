@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image as ImageIcon, MapPin, Pencil, Plus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -30,6 +31,13 @@ import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatRating } from '../utils/format';
 
+interface PickedPhoto {
+  uri: string;
+  fileName?: string | null;
+  mimeType?: string | null;
+  base64?: string | null;
+}
+
 const CATEGORY_LABELS: Record<PlaceCategory, string> = {
   restaurante: 'Restaurante',
   cafe: 'Café',
@@ -49,7 +57,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [category, setCategory] = useState<PlaceCategory>('restaurante');
   const [locationText, setLocationText] = useState('');
   const [status, setStatus] = useState<PlaceStatus>('quero_ir');
-  const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [pickedPhoto, setPickedPhoto] = useState<PickedPhoto | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -100,12 +108,37 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   }, [loadPlaces]);
 
   const handlePickPhoto = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.85,
-    });
-    if (!res.canceled && res.assets[0]) {
-      setPickedUri(res.assets[0].uri);
+    setError(null);
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setError('Permissão para acessar a galeria negada.');
+          return;
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+        base64: Platform.OS !== 'web',
+      });
+      if (res.canceled || !res.assets || !res.assets[0]) {
+        return;
+      }
+      const asset = res.assets[0];
+      if (!asset.uri) {
+        setError('Não foi possível ler o arquivo selecionado.');
+        return;
+      }
+      setPickedPhoto({
+        uri: asset.uri,
+        fileName: asset.fileName ?? null,
+        mimeType: asset.mimeType ?? null,
+        base64: asset.base64 ?? null,
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Erro desconhecido';
+      setError(`Não foi possível selecionar a imagem (${detail}).`);
     }
   };
 
@@ -119,8 +152,17 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
     setStatusMsg(null);
     try {
       let photoUploadId: string | null = null;
-      if (pickedUri) {
-        const up = await api.uploadImage(pickedUri, 'post', 'lugar.jpg');
+      if (pickedPhoto) {
+        const up = await api.uploadImage(
+          pickedPhoto.uri,
+          'post',
+          pickedPhoto.fileName ?? 'lugar.jpg',
+          pickedPhoto.mimeType ?? 'image/jpeg',
+          { base64: pickedPhoto.base64 },
+        );
+        if (!up?.id) {
+          throw new Error('O servidor não retornou o identificador da imagem.');
+        }
         photoUploadId = up.id;
       }
       if (editingPlaceId) {
@@ -146,7 +188,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
       }
       setName('');
       setLocationText('');
-      setPickedUri(null);
+      setPickedPhoto(null);
       setEditingPlaceId(null);
       setShowForm(false);
       await loadPlaces();
@@ -205,7 +247,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
     setCategory(place.category);
     setLocationText(place.location_text ?? '');
     setStatus(place.status);
-    setPickedUri(null);
+    setPickedPhoto(null);
     setShowForm(true);
   };
 
@@ -236,7 +278,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
               setEditingPlaceId(null);
               setName('');
               setLocationText('');
-              setPickedUri(null);
+              setPickedPhoto(null);
             }
             setShowForm((v) => !v);
           }}
@@ -303,7 +345,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
           </View>
           <View style={[styles.row, { gap: SPACING.sm }]}>
             <EditorialButton
-              label={pickedUri ? 'Foto anexada' : 'Foto'}
+              label={pickedPhoto ? 'Foto anexada' : 'Foto'}
               variant="secondary"
               icon={<ImageIcon size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
               onPress={() => void handlePickPhoto()}

@@ -84,9 +84,13 @@ def is_referenced(conn: sqlite3.Connection, upload_id: str) -> bool:
         SELECT 1 FROM time_capsules WHERE photo_upload_id = ?
         UNION ALL
         SELECT 1 FROM places WHERE photo_upload_id = ?
+        UNION ALL
+        SELECT 1 FROM photos WHERE upload_id = ?
+        UNION ALL
+        SELECT 1 FROM trips WHERE cover_upload_id = ?
         LIMIT 1
         """,
-        (upload_id, upload_id, upload_id, upload_id, upload_id),
+        (upload_id, upload_id, upload_id, upload_id, upload_id, upload_id, upload_id),
     ).fetchone()
     return row is not None
 

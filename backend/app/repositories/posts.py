@@ -270,3 +270,62 @@ def get_widget_slot(conn: sqlite3.Connection, slot: str) -> dict[str, Any] | Non
         (slot,),
     ).fetchone()
     return dict(row) if row else None
+
+
+def list_reactions_for_posts(
+    conn: sqlite3.Connection,
+    post_ids: list[str],
+) -> dict[str, list[dict[str, Any]]]:
+    if not post_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in post_ids)
+    rows = conn.execute(
+        f"""
+        SELECT post_id, user_id, kind, created_at
+        FROM post_reactions
+        WHERE post_id IN ({placeholders})
+        ORDER BY created_at ASC, user_id ASC
+        """,
+        post_ids,
+    ).fetchall()
+    grouped: dict[str, list[dict[str, Any]]] = {pid: [] for pid in post_ids}
+    for row in rows:
+        grouped.setdefault(row["post_id"], []).append(dict(row))
+    return grouped
+
+
+def toggle_reaction(
+    conn: sqlite3.Connection,
+    *,
+    post_id: str,
+    user_id: str,
+    kind: str,
+) -> bool:
+    existing = conn.execute(
+        """
+        SELECT 1
+        FROM post_reactions
+        WHERE post_id = ? AND user_id = ? AND kind = ?
+        """,
+        (post_id, user_id, kind),
+    ).fetchone()
+    if existing is not None:
+        conn.execute(
+            """
+            DELETE FROM post_reactions
+            WHERE post_id = ? AND user_id = ? AND kind = ?
+            """,
+            (post_id, user_id, kind),
+        )
+        conn.commit()
+        return False
+
+    conn.execute(
+        """
+        INSERT INTO post_reactions (post_id, user_id, kind)
+        VALUES (?, ?, ?)
+        """,
+        (post_id, user_id, kind),
+    )
+    conn.commit()
+    return True

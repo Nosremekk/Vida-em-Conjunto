@@ -10,9 +10,11 @@ import {
   Capsule,
   CapsuleKind,
   ChecklistItem,
+  ChecklistList,
   Collection,
   CollectionItem,
   CollectionKind,
+  EntityTagsResponse,
   Game,
   GameDetail,
   GameTypeInfo,
@@ -34,11 +36,25 @@ import {
   PostComment,
   PostDetail,
   PostKind,
+  PostReactionKind,
+  PostReactionSummary,
   RetrospectivePeriod,
   RetrospectiveResponse,
+  SoundtrackTrack,
+  SoundtrackTrackCreatePayload,
+  SoundtrackTrackUpdatePayload,
+  TagEntityType,
+  TagSummary,
+  TripCreatePayload,
+  TripDetail,
+  TripSummary,
+  TripUpdatePayload,
   UploadResponse,
   UserPublic,
   WidgetLatestResponse,
+  WishlistForRole,
+  WishlistItem,
+  WishlistStatus,
 } from './types';
 
 const ACCESS_TOKEN_KEY = 'diario_access_token';
@@ -708,27 +724,109 @@ class ApiClient {
     return this.request<OnThisDayPost[]>('/api/v1/feed/on-this-day');
   }
 
-  // ---- Global Search ----
-  globalSearch(q: string): Promise<GlobalSearchResponse> {
-    const qs = new URLSearchParams({ q }).toString();
-    return this.request<GlobalSearchResponse>(`/api/v1/search?${qs}`);
+  togglePostReaction(postId: string, kind: PostReactionKind): Promise<PostReactionSummary[]> {
+    return this.request<PostReactionSummary[]>(`/api/v1/posts/${postId}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ kind }),
+    });
+  }
+
+  pinPostToWidget(postId: string): Promise<WidgetLatestResponse> {
+    return this.request<WidgetLatestResponse>(`/api/v1/posts/${postId}/pin-widget`, {
+      method: 'POST',
+    });
+  }
+
+  // ---- Tags & Global Search ----
+  listTags(): Promise<TagSummary[]> {
+    return this.request<TagSummary[]>('/api/v1/tags');
+  }
+
+  getTagsByEntities(
+    entityType: TagEntityType,
+    ids: string[],
+  ): Promise<Record<string, string[]>> {
+    if (ids.length === 0) {
+      return Promise.resolve({});
+    }
+    const qs = new URLSearchParams({
+      entity_type: entityType,
+      ids: ids.join(','),
+    }).toString();
+    return this.request<Record<string, string[]>>(`/api/v1/tags/by-entities?${qs}`);
+  }
+
+  replaceEntityTags(
+    entityType: TagEntityType,
+    entityId: string,
+    tags: string[],
+  ): Promise<EntityTagsResponse> {
+    return this.request<EntityTagsResponse>(
+      `/api/v1/tags/${entityType}/${encodeURIComponent(entityId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ tags }),
+      },
+    );
+  }
+
+  globalSearch(q?: string, tag?: string): Promise<GlobalSearchResponse> {
+    const query = new URLSearchParams();
+    if (q && q.trim()) query.set('q', q.trim());
+    if (tag && tag.trim()) query.set('tag', tag.trim());
+    const qs = query.toString();
+    return this.request<GlobalSearchResponse>(`/api/v1/search${qs ? `?${qs}` : ''}`);
   }
 
   // ---- Checklist ----
-  listChecklist(): Promise<ChecklistItem[]> {
-    return this.request<ChecklistItem[]>('/api/v1/checklist');
+  listChecklistLists(): Promise<ChecklistList[]> {
+    return this.request<ChecklistList[]>('/api/v1/checklist/lists');
   }
 
-  createChecklistItem(text: string): Promise<ChecklistItem> {
+  createChecklistList(payload: {
+    name: string;
+    color?: string;
+    position?: number;
+  }): Promise<ChecklistList> {
+    return this.request<ChecklistList>('/api/v1/checklist/lists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateChecklistList(
+    listId: string,
+    payload: Partial<{ name: string; color: string; position: number }>,
+  ): Promise<ChecklistList> {
+    return this.request<ChecklistList>(`/api/v1/checklist/lists/${listId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteChecklistList(listId: string): Promise<void> {
+    return this.request<void>(`/api/v1/checklist/lists/${listId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  listChecklist(listId?: string): Promise<ChecklistItem[]> {
+    const qs = listId ? `?list_id=${encodeURIComponent(listId)}` : '';
+    return this.request<ChecklistItem[]>(`/api/v1/checklist${qs}`);
+  }
+
+  createChecklistItem(text: string, listId?: string): Promise<ChecklistItem> {
+    const payload: { text: string; list_id?: string } = { text };
+    if (listId) payload.list_id = listId;
     return this.request<ChecklistItem>('/api/v1/checklist', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(payload),
     });
   }
 
   updateChecklistItem(
     itemId: string,
-    payload: Partial<{ text: string; is_done: boolean }>,
+    payload: Partial<{ text: string; is_done: boolean; list_id: string }>,
   ): Promise<ChecklistItem> {
     return this.request<ChecklistItem>(`/api/v1/checklist/${itemId}`, {
       method: 'PATCH',
@@ -740,8 +838,90 @@ class ApiClient {
     return this.request<void>(`/api/v1/checklist/${itemId}`, { method: 'DELETE' });
   }
 
-  clearCompletedChecklist(): Promise<void> {
-    return this.request<void>('/api/v1/checklist/completed', { method: 'DELETE' });
+  clearCompletedChecklist(listId?: string): Promise<void> {
+    const qs = listId ? `?list_id=${encodeURIComponent(listId)}` : '';
+    return this.request<void>(`/api/v1/checklist/completed${qs}`, { method: 'DELETE' });
+  }
+
+  // ---- Wishlist ----
+  listWishlist(params?: {
+    for_role?: WishlistForRole;
+    status?: WishlistStatus;
+    secret_only?: boolean;
+  }): Promise<WishlistItem[]> {
+    const query = new URLSearchParams();
+    if (params?.for_role) query.set('for_role', params.for_role);
+    if (params?.status) query.set('status', params.status);
+    if (params?.secret_only) query.set('secret_only', '1');
+    const qs = query.toString();
+    return this.request<WishlistItem[]>(`/api/v1/wishlist${qs ? `?${qs}` : ''}`);
+  }
+
+  createWishlistItem(payload: {
+    title: string;
+    for_role?: WishlistForRole;
+    url?: string | null;
+    price_hint?: string | null;
+    notes?: string | null;
+    status?: WishlistStatus;
+    is_secret?: boolean;
+  }): Promise<WishlistItem> {
+    return this.request<WishlistItem>('/api/v1/wishlist', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateWishlistItem(
+    itemId: string,
+    payload: Partial<{
+      title: string;
+      for_role: WishlistForRole;
+      url: string | null;
+      price_hint: string | null;
+      notes: string | null;
+      status: WishlistStatus;
+      is_secret: boolean;
+    }>,
+  ): Promise<WishlistItem> {
+    return this.request<WishlistItem>(`/api/v1/wishlist/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteWishlistItem(itemId: string): Promise<void> {
+    return this.request<void>(`/api/v1/wishlist/${itemId}`, { method: 'DELETE' });
+  }
+
+  // ---- Soundtrack ----
+  listSoundtrack(params?: { favorite?: boolean; q?: string }): Promise<SoundtrackTrack[]> {
+    const query = new URLSearchParams();
+    if (params?.favorite) query.set('favorite', '1');
+    if (params?.q && params.q.trim()) query.set('q', params.q.trim());
+    const qs = query.toString();
+    return this.request<SoundtrackTrack[]>(`/api/v1/soundtrack${qs ? `?${qs}` : ''}`);
+  }
+
+  createSoundtrackTrack(payload: SoundtrackTrackCreatePayload): Promise<SoundtrackTrack> {
+    return this.request<SoundtrackTrack>('/api/v1/soundtrack', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateSoundtrackTrack(
+    trackId: string,
+    payload: SoundtrackTrackUpdatePayload,
+  ): Promise<SoundtrackTrack> {
+    return this.request<SoundtrackTrack>(`/api/v1/soundtrack/${trackId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteSoundtrackTrack(trackId: string): Promise<void> {
+    return this.request<void>(`/api/v1/soundtrack/${trackId}`, { method: 'DELETE' });
   }
 
   // ---- Photos Album ----
@@ -860,6 +1040,35 @@ class ApiClient {
     });
   }
 
+  // ---- Trips ----
+  listTrips(): Promise<TripSummary[]> {
+    return this.request<TripSummary[]>('/api/v1/trips');
+  }
+
+  getTripDetail(tripId: string): Promise<TripDetail> {
+    return this.request<TripDetail>(`/api/v1/trips/${tripId}`);
+  }
+
+  createTrip(payload: TripCreatePayload): Promise<TripSummary> {
+    return this.request<TripSummary>('/api/v1/trips', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateTrip(tripId: string, payload: TripUpdatePayload): Promise<TripSummary> {
+    return this.request<TripSummary>(`/api/v1/trips/${tripId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteTrip(tripId: string): Promise<void> {
+    return this.request<void>(`/api/v1/trips/${tripId}`, {
+      method: 'DELETE',
+    });
+  }
+
   // ---- Year Book HTML ----
   async getYearBookHtml(year: number): Promise<string> {
     const headers: Record<string, string> = {};
@@ -873,6 +1082,48 @@ class ApiClient {
       throw new ApiError(res.status, 'YEAR_BOOK_ERROR', 'Erro ao gerar Caderno do Ano.');
     }
     return res.text();
+  }
+
+  // ---- Archive ZIP Export ----
+  async downloadArchiveZip(): Promise<{ blob: Blob; filename: string }> {
+    const fetchArchive = async (allowRefresh: boolean): Promise<Response> => {
+      const headers: Record<string, string> = {};
+      if (this.accessToken) {
+        headers['Authorization'] = `Bearer ${this.accessToken}`;
+      }
+      const res = await fetch(this.buildUrl('/api/v1/export/archive.zip'), { headers });
+      if (res.status === 401 && allowRefresh && this.refreshToken) {
+        const refreshed = await this.tryRefresh();
+        if (refreshed) {
+          return fetchArchive(false);
+        }
+        if (this.onAuthExpired) this.onAuthExpired();
+      }
+      return res;
+    };
+
+    const res = await fetchArchive(true);
+    if (!res.ok) {
+      let code = 'EXPORT_ARCHIVE_ERROR';
+      let message = 'Erro ao exportar acervo (.zip).';
+      try {
+        const errBody = (await res.json()) as {
+          error?: { code?: string; message?: string };
+        };
+        if (errBody.error?.code) code = errBody.error.code;
+        if (errBody.error?.message) message = errBody.error.message;
+      } catch {
+        // Mantém fallback
+      }
+      throw new ApiError(res.status, code, message);
+    }
+
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const today = new Date().toISOString().slice(0, 10);
+    const filename = match?.[1]?.trim() || `diario-acervo-${today}.zip`;
+    const blob = await res.blob();
+    return { blob, filename };
   }
 }
 

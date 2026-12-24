@@ -1,21 +1,25 @@
 import * as ImagePicker from 'expo-image-picker';
 import {
+  Bookmark,
   Calendar,
   ChevronRight,
   Feather,
   Gamepad2,
+  Heart,
   Image as ImageIcon,
   Lock,
   MessageSquare,
   Mic,
   PenTool,
   Pencil,
+  Pin,
+  Quote,
   Send,
   Star,
   Trash2,
   Unlock,
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -35,14 +39,58 @@ import {
   Post,
   PostComment,
   PostKind,
+  PostReactionKind,
+  PostReactionSummary,
   UserPublic,
   WidgetLatestResponse,
 } from '../api/types';
 import { realtime } from '../api/ws';
 import { AudioPlayer, AudioRecorder, RecordedAudio } from '../components/AudioNoteControls';
 import { AuthImage } from '../components/AuthImage';
+import { TagSelector } from '../components/TagSelector';
 
 type FeedFilter = PostKind | 'all' | 'favorites';
+
+const REACTION_OPTIONS: { kind: PostReactionKind; label: string }[] = [
+  { kind: 'heart', label: 'Curtir registro' },
+  { kind: 'bookmark', label: 'Guardar memória' },
+  { kind: 'quote', label: 'Marcar citação' },
+];
+
+function applyOptimisticReaction(
+  current: PostReactionSummary[],
+  kind: PostReactionKind,
+  userId: string,
+): PostReactionSummary[] {
+  const existing = current.find((r) => r.kind === kind);
+  if (existing && existing.reacted_by_me) {
+    const nextUsers = existing.user_ids.filter((id) => id !== userId);
+    if (nextUsers.length === 0) {
+      return current.filter((r) => r.kind !== kind);
+    }
+    return current.map((r) =>
+      r.kind === kind
+        ? { ...r, count: Math.max(0, r.count - 1), reacted_by_me: false, user_ids: nextUsers }
+        : r,
+    );
+  }
+  if (existing) {
+    return current.map((r) =>
+      r.kind === kind
+        ? {
+            ...r,
+            count: r.count + 1,
+            reacted_by_me: true,
+            user_ids: existing.user_ids.includes(userId)
+              ? existing.user_ids
+              : [...existing.user_ids, userId],
+          }
+        : r,
+    );
+  }
+  return [...current, { kind, count: 1, reacted_by_me: true, user_ids: [userId] }];
+}
+
 import {
   AvatarBadge,
   EditorialButton,
@@ -52,6 +100,7 @@ import {
   ErrorBanner,
   HairlineDivider,
   OfflineBanner,
+  StatusBanner,
   TagBadge,
 } from '../components/EditorialPrimitives';
 import { encodeSketchToPngDataUri, SketchPad, SketchStroke } from '../components/SketchPad';
@@ -71,6 +120,8 @@ export function FeedScreen({
   const { width } = useWindowDimensions();
   const isDesktop = width > 768;
   const [posts, setPosts] = useState<Post[]>([]);
+  const [tagsByPost, setTagsByPost] = useState<Record<string, string[]>>({});
+  const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [widgetLatest, setWidgetLatest] = useState<WidgetLatestResponse | null>(null);
   const [onThisDay, setOnThisDay] = useState<OnThisDayPost[]>([]);
   const [activeGamesCount, setActiveGamesCount] = useState(0);
@@ -92,6 +143,27 @@ export function FeedScreen({
   const [offlineMode, setOfflineMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showStatus = useCallback((msg: string) => {
+    setStatusMessage(msg);
+    if (statusTimerRef.current) {
+      clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = setTimeout(() => {
+      setStatusMessage(null);
+      statusTimerRef.current = null;
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current) {
+        clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
 
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [commentsByPost, setCommentsByPost] = useState<Record<string, PostComment[]>>({});
@@ -119,20 +191,32 @@ export function FeedScreen({
         widgetLatest: widgetRes,
       });
 
-      const [gamesRes, milestonesRes, capsulesRes, onThisDayRes] = await Promise.allSettled([
-        api.listGames({ status: 'active', limit: 20 }),
-        api.listMilestones(),
-        api.listCapsules(),
-        api.getOnThisDay(),
-      ]);
+      const postIds = feedRes.items.map((p) => p.id);
+      const [gamesRes, milestonesRes, capsulesRes, onThisDayRes, tagsBatchRes, allTagsRes] =
+        await Promise.allSettled([
+          api.listGames({ status: 'active', limit: 20 }),
+          api.listMilestones(),
+          api.listCapsules(),
+          api.getOnThisDay(),
+          postIds.length > 0
+            ? api.getTagsByEntities('post', postIds)
+            : Promise.resolve({} as Record<string, string[]>),
+          api.listTags(),
+        ]);
+
+      if (tagsBatchRes.status === 'fulfilled') {
+        setTagsByPost(tagsBatchRes.value);
+      }
+      if (allTagsRes.status === 'fulfilled') {
+        setAvailableTags(allTagsRes.value.map((t) => t.tag));
+      }
 
       if (onThisDayRes.status === 'fulfilled') {
         setOnThisDay(onThisDayRes.value);
       }
 
       if (gamesRes.status === 'fulfilled') {
-        const active = gamesRes.value.items.filter((g) => g.game_type !== 'connect4');
-        setActiveGamesCount(active.length);
+        setActiveGamesCount(gamesRes.value.items.length);
       }
 
       if (milestonesRes.status === 'fulfilled') {
@@ -186,6 +270,7 @@ export function FeedScreen({
     return realtime.subscribe((ev) => {
       if (
         ev.event === 'post.created' ||
+        ev.event === 'post.updated' ||
         ev.event === 'widget.updated' ||
         ev.event === 'game.moved' ||
         ev.event === 'game.finished' ||
@@ -322,7 +407,9 @@ export function FeedScreen({
       prev.map((p) => (p.id === post.id ? { ...p, is_favorite: nextFav } : p)),
     );
     try {
-      const updated = await api.updatePost(post.id, { is_favorite: nextFav });
+      const updated = await api.updatePost(post.id, {
+        is_favorite: nextFav,
+      });
       setPosts((prev) => {
         const mapped = prev.map((p) => (p.id === post.id ? { ...p, ...updated } : p));
         if (filterKind === 'favorites' && !updated.is_favorite) {
@@ -335,6 +422,44 @@ export function FeedScreen({
         prev.map((p) => (p.id === post.id ? { ...p, is_favorite: isFav } : p)),
       );
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar favorito.');
+    }
+  };
+
+  const handleToggleReaction = async (
+    post: Post,
+    reactionKind: PostReactionKind,
+  ) => {
+    const previousReactions = post.reactions ?? [];
+    const optimisticReactions = applyOptimisticReaction(
+      previousReactions,
+      reactionKind,
+      currentUser.id,
+    );
+    setError(null);
+    setPosts((prev) =>
+      prev.map((p) => (p.id === post.id ? { ...p, reactions: optimisticReactions } : p)),
+    );
+    try {
+      const updated = await api.togglePostReaction(post.id, reactionKind);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, reactions: updated } : p)),
+      );
+    } catch (err) {
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, reactions: previousReactions } : p)),
+      );
+      setError(err instanceof ApiError ? err.message : 'Erro ao registrar reação.');
+    }
+  };
+
+  const handlePinToWidget = async (post: Post) => {
+    setError(null);
+    try {
+      const widgetRes = await api.pinPostToWidget(post.id);
+      setWidgetLatest(widgetRes);
+      showStatus('Enviado para o widget da tela inicial.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao enviar para o widget.');
     }
   };
 
@@ -359,6 +484,7 @@ export function FeedScreen({
       ) : null}
 
       <OfflineBanner visible={offlineMode} />
+      <StatusBanner message={statusMessage} />
       <ErrorBanner message={error} />
 
       {onThisDay.length > 0 ? (
@@ -742,22 +868,130 @@ export function FeedScreen({
 
               <HairlineDivider style={{ marginVertical: SPACING.md }} />
 
-              <View style={styles.rowBetween}>
-                <Pressable
-                  onPress={() => void handleToggleComments(post.id)}
-                  style={[styles.row, { gap: 6 }]}
-                >
-                  <MessageSquare
-                    size={16}
-                    color={colors.textSecondary}
-                    strokeWidth={ICON_STROKE_WIDTH}
-                  />
-                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
-                    {post.comments_count} COMENTÁRIO{post.comments_count === 1 ? '' : 'S'}
-                  </Text>
-                </Pressable>
+              <View style={{ marginBottom: SPACING.sm }}>
+                <TagSelector
+                  entityType="post"
+                  entityId={post.id}
+                  initialTags={tagsByPost[post.id] ?? []}
+                  availableTags={availableTags}
+                  onChange={(nextTags) => {
+                    setTagsByPost((prev) => ({ ...prev, [post.id]: nextTags }));
+                    setAvailableTags((prev) => {
+                      const merged = new Set([...prev, ...nextTags]);
+                      return Array.from(merged);
+                    });
+                  }}
+                />
+              </View>
+
+              <View style={styles.footerRow}>
+                <View style={[styles.row, { gap: SPACING.md }]}>
+                  <Pressable
+                    onPress={() => void handleToggleComments(post.id)}
+                    style={[styles.row, { gap: 6 }]}
+                  >
+                    <MessageSquare
+                      size={16}
+                      color={colors.textSecondary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                    <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
+                      {post.comments_count} COMENTÁRIO{post.comments_count === 1 ? '' : 'S'}
+                    </Text>
+                  </Pressable>
+
+                  <View style={[styles.row, { gap: SPACING.sm }]}>
+                    {REACTION_OPTIONS.map(({ kind: reactionKind, label }) => {
+                      const summary = (post.reactions ?? []).find(
+                        (r) => r.kind === reactionKind,
+                      );
+                      const count = summary?.count ?? 0;
+                      const active = Boolean(summary?.reacted_by_me);
+                      const iconColor = active ? colors.accent : colors.textMuted;
+                      const iconFill = active ? colors.accent : 'transparent';
+
+                      return (
+                        <Pressable
+                          key={reactionKind}
+                          onPress={() => void handleToggleReaction(post, reactionKind)}
+                          hitSlop={6}
+                          accessibilityLabel={label}
+                          style={[
+                            styles.reactionButton,
+                            {
+                              borderColor: active ? colors.accent : colors.border,
+                              backgroundColor: active ? colors.accentSoft : 'transparent',
+                            },
+                          ]}
+                        >
+                          {reactionKind === 'heart' ? (
+                            <Heart
+                              size={14}
+                              color={iconColor}
+                              fill={iconFill}
+                              strokeWidth={ICON_STROKE_WIDTH}
+                            />
+                          ) : reactionKind === 'bookmark' ? (
+                            <Bookmark
+                              size={14}
+                              color={iconColor}
+                              fill={iconFill}
+                              strokeWidth={ICON_STROKE_WIDTH}
+                            />
+                          ) : (
+                            <Quote
+                              size={14}
+                              color={iconColor}
+                              fill={iconFill}
+                              strokeWidth={ICON_STROKE_WIDTH}
+                            />
+                          )}
+                          {count > 0 ? (
+                            <Text
+                              style={[
+                                TYPOGRAPHY.monoSmall,
+                                { color: active ? colors.accent : colors.textSecondary },
+                              ]}
+                            >
+                              {count}
+                            </Text>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
 
                 <View style={[styles.row, { gap: SPACING.md }]}>
+                  <Pressable
+                    onPress={() => void handlePinToWidget(post)}
+                    hitSlop={8}
+                    accessibilityLabel="Lembrar no widget"
+                    style={[styles.row, { gap: 4 }]}
+                  >
+                    <Pin
+                      size={15}
+                      color={
+                        widgetLatest?.post?.id === post.id
+                          ? colors.accent
+                          : colors.textMuted
+                      }
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                    <Text
+                      style={[
+                        TYPOGRAPHY.monoSmall,
+                        {
+                          color:
+                            widgetLatest?.post?.id === post.id
+                              ? colors.accent
+                              : colors.textMuted,
+                        },
+                      ]}
+                    >
+                      Lembrar no widget
+                    </Text>
+                  </Pressable>
                   <Pressable
                     onPress={() => void handleToggleFavorite(post)}
                     hitSlop={8}
@@ -870,6 +1104,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.sm,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
+  reactionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    minHeight: 28,
   },
   dot: {
     width: 6,

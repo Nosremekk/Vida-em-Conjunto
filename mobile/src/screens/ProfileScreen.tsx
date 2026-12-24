@@ -44,17 +44,46 @@ export function ProfileScreen({
   const handlePickAvatar = async () => {
     setError(null);
     setSuccess(null);
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
-    if (res.canceled || !res.assets[0]) return;
+    let asset: ImagePicker.ImagePickerAsset | null = null;
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setError('Permissão para acessar a galeria negada.');
+          return;
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+        base64: Platform.OS !== 'web',
+      });
+      if (res.canceled || !res.assets || !res.assets[0]) return;
+      asset = res.assets[0];
+      if (!asset.uri) {
+        setError('Não foi possível ler o arquivo selecionado.');
+        return;
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Erro desconhecido';
+      setError(`Não foi possível selecionar a imagem (${detail}).`);
+      return;
+    }
 
     setUploadingAvatar(true);
     try {
-      const up = await api.uploadImage(res.assets[0].uri, 'avatar', 'avatar.jpg');
+      const up = await api.uploadImage(
+        asset.uri,
+        'avatar',
+        asset.fileName ?? 'avatar.jpg',
+        asset.mimeType ?? 'image/jpeg',
+        { base64: asset.base64 ?? null },
+      );
+      if (!up?.id) {
+        throw new Error('O servidor não retornou o identificador da imagem.');
+      }
       const updated = await api.updateMe({ avatar_upload_id: up.id });
       onUserUpdated(updated);
       setSuccess('Foto de perfil atualizada.');

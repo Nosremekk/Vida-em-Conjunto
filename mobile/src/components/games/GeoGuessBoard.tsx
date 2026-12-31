@@ -33,7 +33,7 @@ interface GeoPlace {
 
 interface GeoQuestion {
   q: string;
-  answer: 'sim' | 'nao' | 'talvez' | null;
+  answer: 'sim' | 'nao' | null;
   note: string | null;
 }
 
@@ -95,10 +95,9 @@ interface GeoGuessBoardProps {
   busy?: boolean;
 }
 
-const ANSWER_LABELS: Record<'sim' | 'nao' | 'talvez', string> = {
+const ANSWER_LABELS: Record<'sim' | 'nao', string> = {
   sim: 'SIM',
   nao: 'NÃO',
-  talvez: 'MAIS OU MENOS',
 };
 
 function buildGoogleMapsUrl(place: GeoPlace | null): string {
@@ -298,7 +297,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
     await onMove({ action: 'ask', question: q });
   };
 
-  const handleAnswer = async (qIdx: number, answer: 'sim' | 'nao' | 'talvez') => {
+  const handleAnswer = async (qIdx: number, answer: 'sim' | 'nao') => {
     if (busy) return;
     await onMove({ action: 'answer', question_index: qIdx, answer });
   };
@@ -698,12 +697,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                         style={[
                           styles.answerBadge,
                           {
-                            color:
-                              item.answer === 'sim'
-                                ? colors.success
-                                : item.answer === 'nao'
-                                  ? colors.danger
-                                  : colors.partnerB,
+                            color: item.answer === 'sim' ? colors.success : colors.danger,
                             borderColor: colors.border,
                           },
                         ]}
@@ -713,7 +707,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                     </View>
                   ) : isSetter ? (
                     <View style={styles.answerBtnsRow}>
-                      {(['sim', 'nao', 'talvez'] as const).map((ans) => (
+                      {(['sim', 'nao'] as const).map((ans) => (
                         <Pressable
                           key={ans}
                           onPress={() => void handleAnswer(idx, ans)}

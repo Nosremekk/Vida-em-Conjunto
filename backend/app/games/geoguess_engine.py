@@ -253,15 +253,14 @@ class GeoGuessEngine(GameEngine):
                     message="Pergunta não encontrada.",
                 )
             answer = str(move_payload.get("answer") or "").strip().lower()
-            if answer not in ("sim", "nao", "talvez"):
+            if answer not in ("sim", "nao"):
                 raise AppError(
                     status_code=422,
                     code="INVALID_MOVE",
-                    message="Responda com 'sim', 'nao' ou 'talvez'.",
+                    message="Responda apenas com 'sim' ou 'nao'.",
                 )
-            note = str(move_payload.get("note") or "").strip()[:140] or None
             cur["questions"][q_idx]["answer"] = answer
-            cur["questions"][q_idx]["note"] = note
+            cur["questions"][q_idx]["note"] = None
             record = {
                 "action": "answer",
                 "round": cur["round_number"],

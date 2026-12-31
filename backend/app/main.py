@@ -21,6 +21,7 @@ from app.routers import checklist as checklist_router
 from app.routers import collections as collections_router
 from app.routers import export_archive as export_archive_router
 from app.routers import games as games_router
+from app.routers import goals as goals_router
 from app.routers import health as health_router
 from app.routers import milestones as milestones_router
 from app.routers import photos as photos_router
@@ -122,6 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(trips_router.router)
     app.include_router(tags_router.router)
     app.include_router(search_router.router)
+    app.include_router(goals_router.router)
     app.include_router(games_router.router)
     app.include_router(ws_router.router)
     return app

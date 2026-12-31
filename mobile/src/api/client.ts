@@ -19,6 +19,10 @@ import {
   GameDetail,
   GameTypeInfo,
   GlobalSearchResponse,
+  Goal,
+  GoalCategory,
+  GoalHorizon,
+  GoalStatus,
   ItemStatus,
   MeResponse,
   Milestone,
@@ -1132,6 +1136,83 @@ class ApiClient {
     const filename = match?.[1]?.trim() || `diario-acervo-${today}.zip`;
     const blob = await res.blob();
     return { blob, filename };
+  }
+
+  // ---- Goals (Plano de Metas) ----
+  listGoals(params?: {
+    status?: GoalStatus;
+    category?: GoalCategory;
+    horizon?: GoalHorizon;
+  }): Promise<Goal[]> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.category) query.set('category', params.category);
+    if (params?.horizon) query.set('horizon', params.horizon);
+    const qs = query.toString();
+    return this.request<Goal[]>(`/api/v1/goals${qs ? `?${qs}` : ''}`);
+  }
+
+  createGoal(payload: {
+    title: string;
+    description?: string | null;
+    category?: GoalCategory;
+    horizon?: GoalHorizon;
+    status?: GoalStatus;
+    target_date?: string | null;
+    progress?: number;
+  }): Promise<Goal> {
+    return this.request<Goal>('/api/v1/goals', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateGoal(
+    goalId: string,
+    payload: Partial<{
+      title: string;
+      description: string | null;
+      category: GoalCategory;
+      horizon: GoalHorizon;
+      status: GoalStatus;
+      target_date: string | null;
+      progress: number;
+    }>,
+  ): Promise<Goal> {
+    return this.request<Goal>(`/api/v1/goals/${goalId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteGoal(goalId: string): Promise<void> {
+    return this.request<void>(`/api/v1/goals/${goalId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  createGoalStep(goalId: string, payload: { title: string }): Promise<Goal> {
+    return this.request<Goal>(`/api/v1/goals/${goalId}/steps`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateGoalStep(
+    goalId: string,
+    stepId: string,
+    payload: Partial<{ title: string; is_done: boolean }>,
+  ): Promise<Goal> {
+    return this.request<Goal>(`/api/v1/goals/${goalId}/steps/${stepId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteGoalStep(goalId: string, stepId: string): Promise<Goal> {
+    return this.request<Goal>(`/api/v1/goals/${goalId}/steps/${stepId}`, {
+      method: 'DELETE',
+    });
   }
 }
 

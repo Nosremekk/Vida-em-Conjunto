@@ -32,6 +32,7 @@ import {
   MoreHorizontal,
   Music,
   Search,
+  Target,
   User,
   X,
 } from 'lucide-react-native';
@@ -57,6 +58,7 @@ import { ChecklistScreen } from './screens/ChecklistScreen';
 import { CollectionsScreen } from './screens/CollectionsScreen';
 import { FeedScreen } from './screens/FeedScreen';
 import { GamesScreen } from './screens/GamesScreen';
+import { GoalsScreen } from './screens/GoalsScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { MilestonesScreen } from './screens/MilestonesScreen';
 import { PhotosScreen } from './screens/PhotosScreen';
@@ -77,6 +79,7 @@ type TabKey =
   | 'places'
   | 'trips'
   | 'milestones'
+  | 'goals'
   | 'checklist'
   | 'capsules'
   | 'retrospectives'
@@ -110,6 +113,7 @@ const MORE_ITEMS: { key: TabKey; label: string; Icon: typeof Feather }[] = [
   { key: 'places', label: 'Lugares', Icon: MapPin },
   { key: 'trips', label: 'Viagens', Icon: Compass },
   { key: 'milestones', label: 'Marcos', Icon: Calendar },
+  { key: 'goals', label: 'Metas', Icon: Target },
   { key: 'retrospectives', label: 'Edições', Icon: BarChart3 },
   { key: 'wishlist', label: 'Desejos', Icon: Gift },
   { key: 'soundtrack', label: 'Trilha', Icon: Music },
@@ -120,6 +124,7 @@ const DESKTOP_MORE_KEYS = new Set<TabKey>([
   'places',
   'trips',
   'milestones',
+  'goals',
   'retrospectives',
   'wishlist',
   'soundtrack',
@@ -135,6 +140,7 @@ const MORE_TAB_KEYS = new Set<TabKey>([
   'places',
   'trips',
   'milestones',
+  'goals',
   'retrospectives',
   'wishlist',
   'soundtrack',
@@ -359,6 +365,7 @@ function AppShell() {
           {tab === 'trips' ? <TripsScreen /> : null}
           {tab === 'checklist' ? <ChecklistScreen /> : null}
           {tab === 'milestones' ? <MilestonesScreen /> : null}
+          {tab === 'goals' ? <GoalsScreen /> : null}
           {tab === 'capsules' ? <CapsulesScreen /> : null}
           {tab === 'retrospectives' ? <RetrospectivesScreen /> : null}
           {tab === 'wishlist' ? <WishlistScreen currentUser={user} /> : null}

@@ -642,3 +642,42 @@ export interface TripUpdatePayload {
   checklist_list_id?: string | null;
   notes?: string | null;
 }
+
+export type GoalCategory =
+  | 'casa'
+  | 'viagem'
+  | 'financas'
+  | 'saude'
+  | 'carreira'
+  | 'casal'
+  | 'outro';
+
+export type GoalHorizon = 'curto_prazo' | 'medio_prazo' | 'longo_prazo' | 'sonho';
+export type GoalStatus = 'planejada' | 'em_andamento' | 'concluida' | 'pausada';
+
+export interface GoalStep {
+  id: string;
+  goal_id: string;
+  title: string;
+  is_done: boolean;
+  position: number;
+  done_by: string | null;
+  done_at: string | null;
+  created_at: string;
+}
+
+export interface Goal {
+  id: string;
+  title: string;
+  description: string | null;
+  category: GoalCategory;
+  horizon: GoalHorizon;
+  status: GoalStatus;
+  target_date: string | null;
+  progress: number;
+  steps: GoalStep[];
+  created_by: string;
+  author_display_name: string;
+  created_at: string;
+  updated_at: string;
+}

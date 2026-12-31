@@ -28,7 +28,9 @@ import { BattleshipBoard } from '../components/games/BattleshipBoard';
 import { CheckersBoard } from '../components/games/CheckersBoard';
 import { CrosswordBoard, CrosswordClue } from '../components/games/CrosswordBoard';
 import { DrawGuessBoard } from '../components/games/DrawGuessBoard';
+import { GeoGuessBoard } from '../components/games/GeoGuessBoard';
 import { HangmanBoard } from '../components/games/HangmanBoard';
+import { MinesweeperBoard } from '../components/games/MinesweeperBoard';
 import { QuizGameView } from '../components/games/QuizGameView';
 import { StopBoard } from '../components/games/StopBoard';
 import { SudokuBoard } from '../components/games/SudokuBoard';
@@ -53,14 +55,20 @@ const GAME_LABELS: Record<string, string> = {
   stop: 'Stop',
   drawguess: 'Desenho e Adivinha',
   wordsearch: 'Caça-Palavras',
+  minesweeper: 'Campo Minado',
+  geoguess: 'Adivinhe o Lugar',
 };
 
 type GameCatalogTab = 'words' | 'board' | 'party';
 
 const GAME_CATALOG_TABS: { key: GameCatalogTab; label: string; types: string[] }[] = [
   { key: 'words', label: 'Palavras', types: ['wordsearch', 'crossword', 'termo', 'hangman', 'stop'] },
-  { key: 'board', label: 'Tabuleiro', types: ['chess', 'checkers', 'tictactoe', 'battleship', 'sudoku'] },
-  { key: 'party', label: 'Desenho e Quiz', types: ['drawguess', 'quiz'] },
+  {
+    key: 'board',
+    label: 'Tabuleiro',
+    types: ['chess', 'checkers', 'tictactoe', 'battleship', 'sudoku', 'minesweeper'],
+  },
+  { key: 'party', label: 'Mapa e Quiz', types: ['geoguess', 'drawguess', 'quiz'] },
 ];
 
 const DEFAULT_STOP_CATEGORIES = [
@@ -85,9 +93,11 @@ const ALLOWED_GAME_TYPES = new Set([
   'stop',
   'drawguess',
   'wordsearch',
+  'minesweeper',
+  'geoguess',
 ]);
 
-const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword', 'wordsearch']);
+const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword', 'wordsearch', 'minesweeper']);
 
 const STATUS_LABELS: Record<Game['status'], string> = {
   active: 'Em andamento',
@@ -119,6 +129,10 @@ const REASON_LABELS: Record<string, string> = {
   drawguess_completed: 'Encerrada',
   drawguess_draw: 'Empate',
   wordsearch_solved: 'Resolvido',
+  minesweeper_cleared: 'Campo limpo',
+  minesweeper_exploded: 'Mina acionada',
+  geoguess_completed: 'Encerrada',
+  geoguess_draw: 'Empate',
   draw: 'Empate',
 };
 
@@ -134,6 +148,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [cwDifficulty, setCwDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
   const [showWsConfig, setShowWsConfig] = useState(false);
   const [wsSize, setWsSize] = useState<8 | 10 | 12>(10);
+  const [showMsConfig, setShowMsConfig] = useState(false);
+  const [msDifficulty, setMsDifficulty] = useState<'facil' | 'medio' | 'dificil'>('facil');
   const [catalogTab, setCatalogTab] = useState<GameCatalogTab>('words');
   const [showStopConfig, setShowStopConfig] = useState(false);
   const [stopCategories, setStopCategories] = useState<string[]>(DEFAULT_STOP_CATEGORIES);
@@ -265,6 +281,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       stop: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       drawguess: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       wordsearch: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      minesweeper: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      geoguess: { total: 0, winsA: 0, winsB: 0, draws: 0 },
     };
 
     for (const g of games) {
@@ -392,6 +410,12 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         mode: 'free',
         size: Number(game.state.size ?? 10),
       };
+    } else if (game.game_type === 'minesweeper') {
+      config = {
+        difficulty: String(game.state.difficulty ?? 'facil'),
+      };
+    } else if (game.game_type === 'geoguess') {
+      config = { rounds: 5 };
     }
     await handleCreateGame(game.game_type, config);
   };
@@ -750,6 +774,54 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
+    if (activeGame.game_type === 'minesweeper') {
+      const difficulty = String(activeGame.state.difficulty ?? 'facil');
+      const rows = Number(activeGame.state.rows ?? 9);
+      const cols = Number(activeGame.state.cols ?? 9);
+      const minesRemaining = Number(activeGame.state.mines_remaining ?? 10);
+      const revealed = (activeGame.state.revealed as Record<string, number> | undefined) ?? {};
+      const revealedCount = Number(activeGame.state.revealed_count ?? 0);
+      const safeTotal = Number(activeGame.state.safe_total ?? rows * cols - 10);
+      const flagged = (activeGame.state.flagged as number[][] | undefined) ?? [];
+      const mines = activeGame.state.mines as number[][] | undefined;
+      const explodedCell = (activeGame.state.exploded_cell as number[] | null | undefined) ?? null;
+
+      return (
+        <MinesweeperBoard
+          difficulty={difficulty}
+          rows={rows}
+          cols={cols}
+          minesRemaining={minesRemaining}
+          revealed={revealed}
+          revealedCount={revealedCount}
+          safeTotal={safeTotal}
+          flagged={flagged}
+          mines={mines}
+          explodedCell={explodedCell}
+          canMove={activeGame.status === 'active'}
+          onReveal={(row, col) => void handleSubmitMove({ action: 'reveal', row, col })}
+          onFlag={(row, col) => void handleSubmitMove({ action: 'flag', row, col })}
+        />
+      );
+    }
+
+    if (activeGame.game_type === 'geoguess') {
+      const partnerNames: Record<string, string> = {};
+      if (partnerA) partnerNames[partnerA.id] = partnerA.display_name;
+      if (partnerB) partnerNames[partnerB.id] = partnerB.display_name;
+
+      return (
+        <GeoGuessBoard
+          state={activeGame.state as never}
+          currentUserId={currentUser.id}
+          partnerNames={partnerNames}
+          status={activeGame.status}
+          onMove={handleSubmitMove}
+          onResign={handleResign}
+        />
+      );
+    }
+
     return null;
   };
 
@@ -775,6 +847,16 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       }
       const sz = Number(g.state.size ?? 10);
       return `Livre · ${sz}×${sz}`;
+    }
+    if (g.game_type === 'minesweeper') {
+      const diffRaw = String(g.state.difficulty ?? 'facil');
+      const diff = diffRaw === 'facil' ? 'Fácil' : diffRaw === 'dificil' ? 'Difícil' : 'Médio';
+      return diff;
+    }
+    if (g.game_type === 'geoguess') {
+      const curR = Number(g.state.current_round ?? 1);
+      const totR = Number(g.state.rounds_total ?? 5);
+      return `Rodada ${curR}/${totR}`;
     }
     return null;
   };
@@ -845,14 +927,16 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           {renderGameBoard()}
 
           {activeGame.status === 'active' ? (
-            <View style={{ marginTop: SPACING.md, alignItems: 'flex-start' }}>
-              <EditorialButton
-                label="Desistir da partida"
-                variant="secondary"
-                icon={<Flag size={15} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />}
-                onPress={() => void handleResign()}
-              />
-            </View>
+            activeGame.game_type === 'geoguess' ? null : (
+              <View style={{ marginTop: SPACING.md, alignItems: 'flex-start' }}>
+                <EditorialButton
+                  label="Desistir da partida"
+                  variant="secondary"
+                  icon={<Flag size={15} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() => void handleResign()}
+                />
+              </View>
+            )
           ) : (
             <View style={{ marginTop: SPACING.md, alignItems: 'flex-start' }}>
               <EditorialButton
@@ -1012,6 +1096,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                     setShowCwConfig(false);
                     setShowStopConfig(false);
                     setShowWsConfig(false);
+                    setShowMsConfig(false);
                   }}
                   style={[
                     styles.catalogTab,
@@ -1103,6 +1188,26 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                     setShowStopConfig((v) => !v);
                   }}
                 />
+              ) : gt.game_type === 'minesweeper' ? (
+                <EditorialButton
+                  key="minesweeper"
+                  label="Campo Minado"
+                  variant={showMsConfig ? 'primary' : 'secondary'}
+                  style={styles.newGameBtn}
+                  icon={
+                    <Plus
+                      size={15}
+                      color={showMsConfig ? colors.onAccent : colors.textPrimary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                  }
+                  onPress={() => {
+                    setShowWsConfig(false);
+                    setShowCwConfig(false);
+                    setShowStopConfig(false);
+                    setShowMsConfig((v) => !v);
+                  }}
+                />
               ) : (
                 <EditorialButton
                   key={gt.game_type}
@@ -1115,6 +1220,41 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               ),
             )}
         </View>
+
+        {showMsConfig ? (
+          <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
+            {(
+              [
+                { key: 'facil', label: 'Fácil · 9×9' },
+                { key: 'medio', label: 'Médio · 12×12' },
+                { key: 'dificil', label: 'Difícil · 14×14' },
+              ] as const
+            ).map((opt) => (
+              <Pressable
+                key={opt.key}
+                onPress={() => setMsDifficulty(opt.key)}
+                style={[
+                  styles.miniPill,
+                  {
+                    borderColor: msDifficulty === opt.key ? colors.accent : colors.border,
+                    backgroundColor: msDifficulty === opt.key ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {opt.label.toUpperCase()}
+                </Text>
+              </Pressable>
+            ))}
+            <EditorialButton
+              label="Iniciar"
+              onPress={() => {
+                setShowMsConfig(false);
+                void handleCreateGame('minesweeper', { difficulty: msDifficulty });
+              }}
+            />
+          </View>
+        ) : null}
 
         {showWsConfig ? (
           <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
@@ -1379,6 +1519,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               'hangman',
               'crossword',
               'wordsearch',
+              'minesweeper',
+              'geoguess',
               'stop',
               'drawguess',
             ] as const

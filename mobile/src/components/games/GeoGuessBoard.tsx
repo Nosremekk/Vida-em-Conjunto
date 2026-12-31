@@ -1,68 +1,88 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  GestureResponderEvent,
-  LayoutChangeEvent,
   Linking,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
-import Svg, { Circle, G, Line, Polygon, Rect } from 'react-native-svg';
-import { Compass, Eye, ExternalLink, MapPin } from 'lucide-react-native';
+import {
+  Check,
+  Compass,
+  ExternalLink,
+  HelpCircle,
+  MapPin,
+  Search,
+  Send,
+  Shuffle,
+  X,
+} from 'lucide-react-native';
+
+import { api } from '../../api/client';
 import { useTheme } from '../../theme/ThemeContext';
 import { FONTS, ICON_STROKE_WIDTH, RADII, SPACING } from '../../theme/tokens';
 
-interface GeoGuessEntry {
-  lat: number;
-  lng: number;
-  distance_km?: number;
-  points?: number;
+interface GeoPlace {
+  name: string;
+  lat: number | null;
+  lng: number | null;
+  note?: string | null;
 }
 
-interface GeoTarget {
-  name: string;
-  city: string;
-  country: string;
-  continent: string;
-  lat: number;
-  lng: number;
+interface GeoQuestion {
+  q: string;
+  answer: 'sim' | 'nao' | 'talvez' | null;
+  note: string | null;
+}
+
+interface GeoGuessItem {
+  text: string;
+  status: 'pending' | 'correct' | 'wrong';
 }
 
 interface GeoCurrentRound {
   round_number: number;
-  clue_1: string;
-  clue_2: string | null;
-  clue_2_revealed: boolean;
-  embed_lat: number;
-  embed_lng: number;
-  guessed_user_ids: string[];
-  my_guess: GeoGuessEntry | null;
-  partner_guessed: boolean;
-  target: GeoTarget | null;
-  guesses: Record<string, GeoGuessEntry>;
+  setter_id: string;
+  guesser_id: string;
+  place: GeoPlace | null;
+  place_set: boolean;
+  questions: GeoQuestion[];
+  guesses: GeoGuessItem[];
+  won: boolean | null;
 }
 
-interface GeoHistoryEntry {
+interface GeoHistoryItem {
   round_number: number;
-  name: string;
-  city: string;
-  country: string;
-  lat: number;
-  lng: number;
-  guesses: Record<string, GeoGuessEntry>;
+  setter_id: string;
+  guesser_id: string;
+  place: GeoPlace | null;
+  won: boolean | null;
+  guesses_used: number;
+  questions_count: number;
 }
 
 interface GeoGuessState {
   rounds_total: number;
   current_round: number;
-  phase: 'guessing' | 'round_result' | 'finished';
+  phase: 'picking' | 'playing' | 'round_result' | 'finished';
   partner_a_id: string;
   partner_b_id: string;
+  setter_id: string;
+  guesser_id: string;
+  max_guesses: number;
+  guesses_remaining: number;
   scores: Record<string, number>;
   current: GeoCurrentRound;
-  history: GeoHistoryEntry[];
+  history: GeoHistoryItem[];
+}
+
+interface SearchPlaceResult {
+  name: string;
+  display_name: string;
+  lat: number;
+  lng: number;
 }
 
 interface GeoGuessBoardProps {
@@ -75,48 +95,82 @@ interface GeoGuessBoardProps {
   busy?: boolean;
 }
 
-// Polígonos estilizados dos continentes em projeção equiretangular (viewBox 0 0 360 180)
-// x = lng + 180, y = 90 - lat
-const CONTINENT_POLYGONS: string[] = [
-  // América do Norte + Central
-  '15,20 45,16 78,18 110,25 125,38 112,50 100,56 96,65 86,68 95,78 102,82 96,83 84,74 72,62 60,52 50,42 35,34 18,28',
-  // Groenlândia
-  '124,8 156,7 162,18 148,30 132,29 124,18',
-  // América do Sul
-  '102,81 118,80 132,87 146,96 144,108 136,120 124,132 114,144 109,144 106,128 104,112 98,96',
-  // Europa
-  '170,52 178,46 186,44 196,42 204,34 214,22 224,20 232,26 226,38 220,46 210,50 202,52 194,54 186,52 176,54',
-  // Ilhas Britânicas
-  '172,36 178,34 180,41 174,42',
-  // Islândia
-  '156,24 166,24 165,28 157,28',
-  // África
-  '164,58 178,54 192,55 208,60 218,62 228,76 232,84 222,94 218,108 212,118 202,126 196,125 190,112 186,98 180,86 168,80 162,72',
-  // Madagascar
-  '225,103 230,104 228,116 223,115',
-  // Ásia (principal)
-  '214,22 246,18 286,18 326,22 346,28 338,42 322,50 314,58 302,68 294,76 286,84 278,76 270,68 260,78 252,78 244,68 236,66 226,64 218,62 214,54 222,46 228,36',
-  // Japão
-  '314,48 322,46 325,54 316,58',
-  // Indonésia / Filipinas (simplificado)
-  '284,88 300,90 314,94 310,98 294,95 282,92',
-  // Austrália
-  '294,104 314,102 330,108 334,122 324,130 308,128 294,122 292,112',
-  // Nova Zelândia
-  '346,126 353,128 350,138 344,136',
-];
+const ANSWER_LABELS: Record<'sim' | 'nao' | 'talvez', string> = {
+  sim: 'SIM',
+  nao: 'NÃO',
+  talvez: 'MAIS OU MENOS',
+};
 
-function toSvgCoords(lat: number, lng: number): { x: number; y: number } {
-  return {
-    x: Math.max(0, Math.min(360, lng + 180)),
-    y: Math.max(0, Math.min(180, 90 - lat)),
-  };
+function buildGoogleMapsUrl(place: GeoPlace | null): string {
+  if (!place) return 'https://www.google.com/maps';
+  if (place.lat != null && place.lng != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
 }
 
-function formatKm(km?: number): string {
-  if (km == null || Number.isNaN(km)) return '—';
-  if (km < 1) return '< 1 km';
-  return `${Math.round(km).toLocaleString('pt-BR')} km`;
+function buildInteractivePickerHtml(lat: number | null, lng: number | null): string {
+  const initLat = lat ?? 15;
+  const initLng = lng ?? 0;
+  const initZoom = lat != null && lng != null ? 13 : 2;
+  const hasMarker = lat != null && lng != null ? 'true' : 'false';
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  html, body, #map { margin:0; padding:0; width:100%; height:100%; background:#EFEAE0; font-family: sans-serif; }
+  .hint-bar {
+    position: absolute; bottom: 8px; left: 8px; z-index: 1000;
+    background: rgba(255,253,250,0.94); border: 1px solid #E2DBD0;
+    padding: 4px 8px; border-radius: 3px; font-size: 11px; color: #1F1E1C;
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="hint-bar">Arraste, dê zoom e clique em qualquer lugar do mapa para selecionar</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  var map = L.map('map').setView([${initLat}, ${initLng}], ${initZoom});
+  var streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  });
+  var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 18,
+    attribution: 'Tiles &copy; Esri'
+  });
+  streets.addTo(map);
+  L.control.layers({ 'Mapa': streets, 'Satélite': satellite }, null, { position: 'topright' }).addTo(map);
+
+  var marker = null;
+  if (${hasMarker}) {
+    marker = L.marker([${initLat}, ${initLng}]).addTo(map);
+  }
+
+  map.on('click', function(e) {
+    var la = Number(e.latlng.lat.toFixed(5));
+    var ln = Number(e.latlng.lng.toFixed(5));
+    if (marker) { marker.setLatLng([la, ln]); }
+    else { marker = L.marker([la, ln]).addTo(map); }
+    window.parent.postMessage({ type: 'diario-map-pick', lat: la, lng: ln }, '*');
+    fetch('https://nominatim.openstreetmap.org/reverse?format=json&accept-language=pt-BR&lat=' + la + '&lon=' + ln)
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data && data.display_name) {
+          var parts = data.display_name.split(',').map(function(s) { return s.trim(); });
+          var nice = data.name || parts.slice(0, 2).join(', ');
+          window.parent.postMessage({ type: 'diario-map-pick', lat: la, lng: ln, name: nice }, '*');
+        }
+      })
+      .catch(function() {});
+  });
+</script>
+</body>
+</html>`;
 }
 
 export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
@@ -129,90 +183,149 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
   busy = false,
 }) => {
   const { colors } = useTheme();
-  const [draftPin, setDraftPin] = useState<{ lat: number; lng: number } | null>(null);
-  const [mapLayout, setMapLayout] = useState<{ width: number; height: number }>({
-    width: 360,
-    height: 180,
-  });
 
+  // Picking state (setter)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchPlaceResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [placeName, setPlaceName] = useState('');
+  const [placeCoords, setPlaceCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [mapKey, setMapKey] = useState(0);
+
+  // Playing state (guesser & setter)
+  const [questionText, setQuestionText] = useState('');
+  const [guessText, setGuessText] = useState('');
+
+  const isSetter = currentUserId === state.setter_id;
+  const isGuesser = currentUserId === state.guesser_id;
   const cur = state.current;
-  const isGuessing = state.phase === 'guessing' && status === 'active';
-  const isRoundResult = state.phase === 'round_result';
-  const isFinished = state.phase === 'finished' || status !== 'active';
-  const hasGuessed = Boolean(cur.my_guess);
 
   const nameA = partnerNames[state.partner_a_id] || 'Jogador 1';
   const nameB = partnerNames[state.partner_b_id] || 'Jogador 2';
+  const setterName = partnerNames[state.setter_id] || 'Parceiro';
+  const guesserName = partnerNames[state.guesser_id] || 'Parceiro';
   const scoreA = state.scores[state.partner_a_id] ?? 0;
   const scoreB = state.scores[state.partner_b_id] ?? 0;
 
-  const satelliteEmbedUrl = useMemo(() => {
-    const lat = cur.embed_lat.toFixed(5);
-    const lng = cur.embed_lng.toFixed(5);
-    // Satellite view (t=k) sem pino/query para não revelar o nome do lugar
-    return `https://maps.google.com/maps?ll=${lat},${lng}&t=k&z=16&ie=UTF8&iwloc=&output=embed`;
-  }, [cur.embed_lat, cur.embed_lng]);
+  // Escuta cliques no iframe do mapa interativo na Web
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const handler = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string;
+        lat?: number;
+        lng?: number;
+        name?: string;
+      } | null;
+      if (!data || data.type !== 'diario-map-pick') return;
+      if (typeof data.lat === 'number' && typeof data.lng === 'number') {
+        setPlaceCoords({ lat: data.lat, lng: data.lng });
+      }
+      if (typeof data.name === 'string' && data.name.trim()) {
+        setPlaceName(data.name.trim());
+      }
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+  }, []);
 
-  const satelliteExternalUrl = `https://www.google.com/maps/@${cur.embed_lat.toFixed(5)},${cur.embed_lng.toFixed(5)},16z/data=!3m1!1e3`;
-  const streetViewUrl = cur.target
-    ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${cur.target.lat.toFixed(5)},${cur.target.lng.toFixed(5)}`
-    : null;
+  const pickerHtml = useMemo(
+    () => buildInteractivePickerHtml(placeCoords?.lat ?? null, placeCoords?.lng ?? null),
+    // Só recria o iframe quando o usuário busca/seleciona um resultado ou pede aleatório (mapKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mapKey],
+  );
 
-  const handleMapLayout = (e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
-    if (width > 0 && height > 0) {
-      setMapLayout({ width, height });
+  const revealEmbedUrl = useMemo(() => {
+    if (!cur.place) return null;
+    if (cur.place.lat != null && cur.place.lng != null) {
+      return `https://maps.google.com/maps?q=${cur.place.lat},${cur.place.lng}&z=14&ie=UTF8&output=embed`;
+    }
+    return `https://maps.google.com/maps?q=${encodeURIComponent(cur.place.name)}&z=13&ie=UTF8&output=embed`;
+  }, [cur.place]);
+
+  const handleSearchPlaces = async () => {
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    setSearching(true);
+    try {
+      const res = await api.searchGeoGuessPlaces(q);
+      setSearchResults(res);
+    } catch {
+      setSearchResults([]);
+    } finally {
+      setSearching(false);
     }
   };
 
-  const handleMapPress = (e: GestureResponderEvent) => {
-    if (!isGuessing || hasGuessed || busy) return;
-    const native = e.nativeEvent as GestureResponderEvent['nativeEvent'] & {
-      offsetX?: number;
-      offsetY?: number;
-    };
-    const px =
-      Platform.OS === 'web' && typeof native.offsetX === 'number'
-        ? native.offsetX
-        : native.locationX;
-    const py =
-      Platform.OS === 'web' && typeof native.offsetY === 'number'
-        ? native.offsetY
-        : native.locationY;
-    if (mapLayout.width <= 0 || mapLayout.height <= 0) return;
-
-    const lng = Math.max(-180, Math.min(180, (px / mapLayout.width) * 360 - 180));
-    const lat = Math.max(-85, Math.min(85, 90 - (py / mapLayout.height) * 180));
-    setDraftPin({ lat: Number(lat.toFixed(4)), lng: Number(lng.toFixed(4)) });
+  const handlePickRandom = async () => {
+    try {
+      const rnd = await api.getRandomGeoGuessPlace();
+      setPlaceName(rnd.name);
+      setPlaceCoords({ lat: rnd.lat, lng: rnd.lng });
+      setSearchResults([]);
+      setMapKey((k) => k + 1);
+    } catch {
+      // ignore
+    }
   };
 
-  const handleConfirmGuess = async () => {
-    if (!draftPin || busy) return;
-    const pin = draftPin;
-    setDraftPin(null);
-    await onMove({ action: 'guess', lat: pin.lat, lng: pin.lng });
+  const handleSelectSearchResult = (item: SearchPlaceResult) => {
+    setPlaceName(item.name);
+    setPlaceCoords({ lat: item.lat, lng: item.lng });
+    setSearchResults([]);
+    setMapKey((k) => k + 1);
   };
 
-  const handleRevealClue = async () => {
-    if (busy || cur.clue_2_revealed || !isGuessing) return;
-    await onMove({ action: 'reveal_clue' });
+  const handleConfirmPlace = async () => {
+    if (!placeName.trim() || busy) return;
+    await onMove({
+      action: 'pick_place',
+      name: placeName.trim(),
+      lat: placeCoords?.lat ?? null,
+      lng: placeCoords?.lng ?? null,
+    });
+    setPlaceName('');
+    setPlaceCoords(null);
+    setSearchQuery('');
+    setSearchResults([]);
+  };
+
+  const handleAsk = async () => {
+    if (!questionText.trim() || busy) return;
+    const q = questionText.trim();
+    setQuestionText('');
+    await onMove({ action: 'ask', question: q });
+  };
+
+  const handleAnswer = async (qIdx: number, answer: 'sim' | 'nao' | 'talvez') => {
+    if (busy) return;
+    await onMove({ action: 'answer', question_index: qIdx, answer });
+  };
+
+  const handleGuess = async () => {
+    if (!guessText.trim() || busy) return;
+    const g = guessText.trim();
+    setGuessText('');
+    await onMove({ action: 'guess', guess: g });
+  };
+
+  const handleJudge = async (gIdx: number, correct: boolean) => {
+    if (busy) return;
+    await onMove({ action: 'judge_guess', guess_index: gIdx, correct });
   };
 
   const handleNextRound = async () => {
-    if (busy || !isRoundResult) return;
-    setDraftPin(null);
+    if (busy) return;
+    setPlaceName('');
+    setPlaceCoords(null);
+    setSearchQuery('');
+    setSearchResults([]);
+    setMapKey((k) => k + 1);
     await onMove({ action: 'next_round' });
   };
 
-  const targetSvg = cur.target ? toSvgCoords(cur.target.lat, cur.target.lng) : null;
-  const guessA = cur.guesses[state.partner_a_id];
-  const guessB = cur.guesses[state.partner_b_id];
-  const guessASvg = guessA ? toSvgCoords(guessA.lat, guessA.lng) : null;
-  const guessBSvg = guessB ? toSvgCoords(guessB.lat, guessB.lng) : null;
-  const activePin = cur.my_guess || draftPin;
-  const activePinSvg = activePin ? toSvgCoords(activePin.lat, activePin.lng) : null;
-  const myColor =
-    currentUserId === state.partner_a_id ? colors.partnerA : colors.partnerB;
+  const pendingGuessIdx = cur.guesses.findIndex((g) => g.status === 'pending');
 
   return (
     <View style={styles.root}>
@@ -220,143 +333,495 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
       <View style={[styles.scoreBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.scoreCol}>
           <Text style={[styles.scoreName, { color: colors.partnerA }]}>{nameA}</Text>
-          <Text style={[styles.scoreVal, { color: colors.textPrimary }]}>
-            {scoreA.toLocaleString('pt-BR')}
-          </Text>
+          <Text style={[styles.scoreVal, { color: colors.textPrimary }]}>{scoreA}</Text>
         </View>
         <View style={styles.roundBadge}>
           <Text style={[styles.roundText, { color: colors.textSecondary }]}>
             RODADA {state.current_round}/{state.rounds_total}
           </Text>
+          <Text style={[styles.roleText, { color: colors.textMuted }]}>
+            {setterName} escolhe
+          </Text>
         </View>
         <View style={[styles.scoreCol, { alignItems: 'flex-end' }]}>
           <Text style={[styles.scoreName, { color: colors.partnerB }]}>{nameB}</Text>
-          <Text style={[styles.scoreVal, { color: colors.textPrimary }]}>
-            {scoreB.toLocaleString('pt-BR')}
-          </Text>
+          <Text style={[styles.scoreVal, { color: colors.textPrimary }]}>{scoreB}</Text>
         </View>
       </View>
 
-      {/* Vista Satélite (Google Maps) */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <View style={styles.cardHeaderRow}>
-          <View style={styles.cardHeaderLeft}>
-            <Compass size={15} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              VISTA SATÉLITE · GOOGLE MAPS
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => Linking.openURL(satelliteExternalUrl)}
-            style={[styles.smallBtn, { borderColor: colors.border }]}
-          >
-            <ExternalLink size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-            <Text style={[styles.smallBtnText, { color: colors.textSecondary }]}>
-              Abrir mapa
-            </Text>
-          </Pressable>
-        </View>
+      {/* FASE 1: ESCOLHENDO O LUGAR */}
+      {state.phase === 'picking' && status === 'active' ? (
+        isSetter ? (
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.cardHeaderRow}>
+              <View style={styles.cardHeaderLeft}>
+                <MapPin size={15} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
+                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                  ESCOLHA UM LUGAR SECRETO
+                </Text>
+              </View>
+              <View style={styles.headerBtnGroup}>
+                <Pressable
+                  onPress={() => void handlePickRandom()}
+                  style={[styles.smallBtn, { borderColor: colors.border }]}
+                >
+                  <Shuffle size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                  <Text style={[styles.smallBtnText, { color: colors.textSecondary }]}>
+                    Aleatório
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => Linking.openURL('https://www.google.com/maps')}
+                  style={[styles.smallBtn, { borderColor: colors.border }]}
+                >
+                  <ExternalLink size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                  <Text style={[styles.smallBtnText, { color: colors.textSecondary }]}>
+                    Google Maps
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
 
-        {Platform.OS === 'web' ? (
-          <View style={[styles.iframeWrap, { borderColor: colors.border }]}>
-            {React.createElement('iframe', {
-              key: `sat-${state.current_round}-${cur.embed_lat}`,
-              src: satelliteEmbedUrl,
-              title: 'Vista satélite do Google Maps',
-              loading: 'lazy',
-              referrerPolicy: 'no-referrer-when-downgrade',
-              style: {
-                width: '100%',
-                height: 240,
-                border: 'none',
-                display: 'block',
-              },
-            })}
-          </View>
-        ) : (
-          <Pressable
-            onPress={() => Linking.openURL(satelliteExternalUrl)}
-            style={[styles.mobileSatBox, { backgroundColor: colors.bg, borderColor: colors.border }]}
-          >
-            <Compass size={22} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
-            <Text style={[styles.mobileSatTitle, { color: colors.textPrimary }]}>
-              Explorar vista satélite no Google Maps
-            </Text>
-            <Text style={[styles.mobileSatSub, { color: colors.textSecondary }]}>
-              Abre a imagem aérea sem marcador de nome. Depois volte para marcar no mapa abaixo.
-            </Text>
-          </Pressable>
-        )}
+            {/* Busca de lugar */}
+            <View style={styles.inputRow}>
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onSubmitEditing={() => void handleSearchPlaces()}
+                placeholder="Pesquisar lugar no mapa..."
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.textInput,
+                  { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.bg },
+                ]}
+              />
+              <Pressable
+                onPress={() => void handleSearchPlaces()}
+                disabled={searching}
+                style={[styles.iconActionBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              >
+                <Search size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+              </Pressable>
+            </View>
 
-        {/* Pistas */}
-        <View style={[styles.cluesBox, { borderTopColor: colors.border }]}>
-          <Text style={[styles.clueText, { color: colors.textPrimary }]}>{cur.clue_1}</Text>
-          {cur.clue_2 ? (
-            <Text style={[styles.clueTextSecondary, { color: colors.textSecondary }]}>
-              {cur.clue_2}
-            </Text>
-          ) : isGuessing ? (
+            {searchResults.length > 0 ? (
+              <View style={[styles.resultsList, { borderColor: colors.border, backgroundColor: colors.bg }]}>
+                {searchResults.map((item, idx) => (
+                  <Pressable
+                    key={`${item.lat}-${item.lng}-${idx}`}
+                    onPress={() => handleSelectSearchResult(item)}
+                    style={[
+                      styles.resultItem,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.resultItemTitle, { color: colors.textPrimary }]}>
+                      {item.name}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.resultItemSub, { color: colors.textSecondary }]}
+                    >
+                      {item.display_name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+
+            {/* Mapa interativo embutido na Web */}
+            {Platform.OS === 'web' ? (
+              <View style={[styles.iframeWrap, { borderColor: colors.border }]}>
+                {React.createElement('iframe', {
+                  key: `picker-${mapKey}`,
+                  srcDoc: pickerHtml,
+                  title: 'Mapa interativo para escolher lugar',
+                  style: {
+                    width: '100%',
+                    height: 270,
+                    border: 'none',
+                    display: 'block',
+                  },
+                })}
+              </View>
+            ) : null}
+
+            {/* Nome confirmado do lugar */}
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                LUGAR ESCOLHIDO (OCULTO PARA {guesserName.toUpperCase()})
+              </Text>
+              <TextInput
+                value={placeName}
+                onChangeText={setPlaceName}
+                placeholder="Nome do lugar..."
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.textInput,
+                  { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.bg },
+                ]}
+              />
+              {placeCoords ? (
+                <Text style={[styles.coordText, { color: colors.textMuted }]}>
+                  {placeCoords.lat.toFixed(4)}°, {placeCoords.lng.toFixed(4)}°
+                </Text>
+              ) : null}
+            </View>
+
             <Pressable
-              onPress={handleRevealClue}
-              disabled={busy}
-              style={[styles.clueBtn, { borderColor: colors.border }]}
+              onPress={() => void handleConfirmPlace()}
+              disabled={!placeName.trim() || busy}
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: placeName.trim() ? colors.accent : colors.border },
+              ]}
             >
-              <Eye size={13} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
-              <Text style={[styles.clueBtnText, { color: colors.textSecondary }]}>
-                Ver pista extra
+              <Text
+                style={[
+                  styles.primaryBtnText,
+                  { color: placeName.trim() ? '#FFFDFA' : colors.textSecondary },
+                ]}
+              >
+                Confirmar lugar secreto
               </Text>
             </Pressable>
+          </View>
+        ) : (
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.waitBox}>
+              <Compass size={22} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
+              <Text style={[styles.waitTitle, { color: colors.textPrimary }]}>
+                {setterName} está escolhendo um lugar no mapa
+              </Text>
+              <Text style={[styles.waitSub, { color: colors.textSecondary }]}>
+                Assim que confirmar, você poderá fazer perguntas e terá {state.max_guesses} chutes.
+              </Text>
+            </View>
+          </View>
+        )
+      ) : null}
+
+      {/* FASE 2: PERGUNTAS E 3 CHUTES */}
+      {state.phase === 'playing' && status === 'active' ? (
+        <>
+          {/* Barra de contexto da rodada */}
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            {isSetter && cur.place ? (
+              <View style={styles.cardHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                    SEU LUGAR SECRETO
+                  </Text>
+                  <Text style={[styles.secretPlaceTitle, { color: colors.textPrimary }]}>
+                    {cur.place.name}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => Linking.openURL(buildGoogleMapsUrl(cur.place))}
+                  style={[styles.smallBtn, { borderColor: colors.border }]}
+                >
+                  <ExternalLink size={12} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
+                  <Text style={[styles.smallBtnText, { color: colors.accent }]}>Ver no Maps</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.cardHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.sectionLabel, { color: colors.accent }]}>
+                    CHUTES RESTANTES: {state.guesses_remaining}/{state.max_guesses}
+                  </Text>
+                  <Text style={[styles.waitSub, { color: colors.textSecondary, marginTop: 2 }]}>
+                    Faça perguntas para {setterName} ou arrisque um chute.
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => Linking.openURL('https://www.google.com/maps')}
+                  style={[styles.smallBtn, { borderColor: colors.border }]}
+                >
+                  <ExternalLink size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+                  <Text style={[styles.smallBtnText, { color: colors.textSecondary }]}>
+                    Abrir Maps
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
+          {/* Chute pendente aguardando julgamento do setter */}
+          {pendingGuessIdx >= 0 && isSetter ? (
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.accent },
+              ]}
+            >
+              <Text style={[styles.sectionLabel, { color: colors.accent }]}>
+                CHUTE {pendingGuessIdx + 1}/{state.max_guesses} DE {guesserName.toUpperCase()}
+              </Text>
+              <Text style={[styles.pendingGuessText, { color: colors.textPrimary }]}>
+                “{cur.guesses[pendingGuessIdx].text}”
+              </Text>
+              <View style={styles.judgeRow}>
+                <Pressable
+                  onPress={() => void handleJudge(pendingGuessIdx, true)}
+                  disabled={busy}
+                  style={[styles.judgeBtn, { backgroundColor: colors.success, flex: 1 }]}
+                >
+                  <Check size={14} color="#FFFDFA" strokeWidth={2} />
+                  <Text style={styles.primaryBtnText}>Acertou</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleJudge(pendingGuessIdx, false)}
+                  disabled={busy}
+                  style={[
+                    styles.judgeBtn,
+                    { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flex: 1 },
+                  ]}
+                >
+                  <X size={14} color={colors.textPrimary} strokeWidth={2} />
+                  <Text style={[styles.judgeBtnSecondaryText, { color: colors.textPrimary }]}>
+                    Errou
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
           ) : null}
-        </View>
-      </View>
 
-      {/* Resultado da rodada (quando revelado) */}
-      {(isRoundResult || isFinished) && cur.target ? (
-        <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.accent }]}>
-          <View style={styles.resultTop}>
+          {/* Controles do adivinhador: Perguntar e Chutar */}
+          {isGuesser ? (
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                FAZER PERGUNTA
+              </Text>
+              <View style={styles.inputRow}>
+                <TextInput
+                  value={questionText}
+                  onChangeText={setQuestionText}
+                  onSubmitEditing={() => void handleAsk()}
+                  placeholder="Escreva uma pergunta..."
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.textInput,
+                    { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.bg },
+                  ]}
+                />
+                <Pressable
+                  onPress={() => void handleAsk()}
+                  disabled={!questionText.trim() || busy}
+                  style={[
+                    styles.iconActionBtn,
+                    { borderColor: colors.border, backgroundColor: colors.surface },
+                  ]}
+                >
+                  <Send size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+                </Pressable>
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+              <Text style={[styles.sectionLabel, { color: colors.accent }]}>
+                ARRISCAR CHUTE ({state.guesses_remaining} RESTANTE{state.guesses_remaining === 1 ? '' : 'S'})
+              </Text>
+              <View style={styles.inputRow}>
+                <TextInput
+                  value={guessText}
+                  onChangeText={setGuessText}
+                  onSubmitEditing={() => void handleGuess()}
+                  editable={pendingGuessIdx < 0 && state.guesses_remaining > 0}
+                  placeholder={
+                    pendingGuessIdx >= 0
+                      ? 'Aguardando confirmação do chute...'
+                      : 'Qual é o lugar?'
+                  }
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.textInput,
+                    { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.bg },
+                  ]}
+                />
+                <Pressable
+                  onPress={() => void handleGuess()}
+                  disabled={!guessText.trim() || pendingGuessIdx >= 0 || state.guesses_remaining <= 0 || busy}
+                  style={[
+                    styles.guessSubmitBtn,
+                    {
+                      backgroundColor:
+                        guessText.trim() && pendingGuessIdx < 0 && state.guesses_remaining > 0
+                          ? colors.accent
+                          : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.smallBtnText,
+                      {
+                        color:
+                          guessText.trim() && pendingGuessIdx < 0 && state.guesses_remaining > 0
+                            ? '#FFFDFA'
+                            : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    Chutar
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
+          {/* Lista de Perguntas e Respostas */}
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.cardHeaderLeft}>
+              <HelpCircle size={14} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
+              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                PERGUNTAS ({cur.questions.length})
+              </Text>
+            </View>
+
+            {cur.questions.length === 0 ? (
+              <Text style={[styles.emptySmall, { color: colors.textMuted }]}>
+                Nenhuma pergunta feita ainda.
+              </Text>
+            ) : (
+              cur.questions.map((item, idx) => (
+                <View
+                  key={idx}
+                  style={[styles.qaRow, { borderTopColor: colors.border }]}
+                >
+                  <Text style={[styles.qaQuestion, { color: colors.textPrimary }]}>
+                    {idx + 1}. {item.q}
+                  </Text>
+                  {item.answer ? (
+                    <View style={styles.answerPillWrap}>
+                      <Text
+                        style={[
+                          styles.answerBadge,
+                          {
+                            color:
+                              item.answer === 'sim'
+                                ? colors.success
+                                : item.answer === 'nao'
+                                  ? colors.danger
+                                  : colors.partnerB,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        {ANSWER_LABELS[item.answer]}
+                      </Text>
+                    </View>
+                  ) : isSetter ? (
+                    <View style={styles.answerBtnsRow}>
+                      {(['sim', 'nao', 'talvez'] as const).map((ans) => (
+                        <Pressable
+                          key={ans}
+                          onPress={() => void handleAnswer(idx, ans)}
+                          disabled={busy}
+                          style={[styles.ansBtn, { borderColor: colors.border, backgroundColor: colors.bg }]}
+                        >
+                          <Text style={[styles.ansBtnText, { color: colors.textPrimary }]}>
+                            {ANSWER_LABELS[ans]}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={[styles.waitingTag, { color: colors.textMuted }]}>
+                      AGUARDANDO RESPOSTA
+                    </Text>
+                  )}
+                </View>
+              ))
+            )}
+          </View>
+
+          {/* Chutes já feitos */}
+          {cur.guesses.length > 0 ? (
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+                CHUTES ({cur.guesses.length}/{state.max_guesses})
+              </Text>
+              {cur.guesses.map((g, idx) => (
+                <View key={idx} style={[styles.guessRow, { borderTopColor: colors.border }]}>
+                  <Text style={[styles.guessRowText, { color: colors.textPrimary }]}>
+                    {idx + 1}. {g.text}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.guessStatus,
+                      {
+                        color:
+                          g.status === 'correct'
+                            ? colors.success
+                            : g.status === 'wrong'
+                              ? colors.danger
+                              : colors.accent,
+                      },
+                    ]}
+                  >
+                    {g.status === 'correct'
+                      ? 'ACERTOU'
+                      : g.status === 'wrong'
+                        ? 'ERROU'
+                        : 'AVALIANDO'}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* FASE 3: REVELAÇÃO DA RODADA */}
+      {(state.phase === 'round_result' || state.phase === 'finished') && cur.place ? (
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.accent }]}>
+          <View style={styles.cardHeaderRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.resultPlace, { color: colors.textPrimary }]}>
-                {cur.target.name}
-              </Text>
-              <Text style={[styles.resultCity, { color: colors.textSecondary }]}>
-                {cur.target.city}, {cur.target.country} · {cur.target.continent}
-              </Text>
-            </View>
-            {streetViewUrl ? (
-              <Pressable
-                onPress={() => Linking.openURL(streetViewUrl)}
-                style={[styles.smallBtn, { borderColor: colors.border }]}
+              <Text
+                style={[
+                  styles.sectionLabel,
+                  { color: cur.won ? colors.success : colors.accent },
+                ]}
               >
-                <ExternalLink size={12} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
-                <Text style={[styles.smallBtnText, { color: colors.accent }]}>Street View</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          <View style={[styles.resultRows, { borderTopColor: colors.border }]}>
-            <View style={styles.resultRow}>
-              <Text style={[styles.resultPlayer, { color: colors.partnerA }]}>{nameA}</Text>
-              <Text style={[styles.resultMetrics, { color: colors.textPrimary }]}>
-                {formatKm(guessA?.distance_km)} · +{guessA?.points ?? 0} pts
+                {cur.won
+                  ? `${guesserName.toUpperCase()} ACERTOU EM ${cur.guesses.length} CHUTE${cur.guesses.length === 1 ? '' : 'S'}`
+                  : `${guesserName.toUpperCase()} USOU OS ${state.max_guesses} CHUTES`}
+              </Text>
+              <Text style={[styles.revealPlace, { color: colors.textPrimary }]}>
+                {cur.place.name}
               </Text>
             </View>
-            <View style={styles.resultRow}>
-              <Text style={[styles.resultPlayer, { color: colors.partnerB }]}>{nameB}</Text>
-              <Text style={[styles.resultMetrics, { color: colors.textPrimary }]}>
-                {formatKm(guessB?.distance_km)} · +{guessB?.points ?? 0} pts
-              </Text>
-            </View>
-          </View>
-
-          {isRoundResult && status === 'active' ? (
             <Pressable
-              onPress={handleNextRound}
+              onPress={() => Linking.openURL(buildGoogleMapsUrl(cur.place))}
+              style={[styles.smallBtn, { borderColor: colors.border }]}
+            >
+              <ExternalLink size={12} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
+              <Text style={[styles.smallBtnText, { color: colors.accent }]}>Google Maps</Text>
+            </Pressable>
+          </View>
+
+          {Platform.OS === 'web' && revealEmbedUrl ? (
+            <View style={[styles.iframeWrap, { borderColor: colors.border }]}>
+              {React.createElement('iframe', {
+                key: `reveal-${state.current_round}-${cur.place.name}`,
+                src: revealEmbedUrl,
+                title: cur.place.name,
+                loading: 'lazy',
+                style: { width: '100%', height: 220, border: 'none', display: 'block' },
+              })}
+            </View>
+          ) : null}
+
+          {state.phase === 'round_result' && status === 'active' ? (
+            <Pressable
+              onPress={() => void handleNextRound()}
               disabled={busy}
               style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
             >
               <Text style={styles.primaryBtnText}>
                 {state.current_round < state.rounds_total
-                  ? 'Próxima rodada'
+                  ? 'Próxima rodada (inverter papéis)'
                   : 'Encerrar partida'}
               </Text>
             </Pressable>
@@ -364,170 +829,39 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
         </View>
       ) : null}
 
-      {/* Mapa Mundi Interativo (Papel e Tinta) */}
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <View style={styles.cardHeaderRow}>
-          <View style={styles.cardHeaderLeft}>
-            <MapPin size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              {isGuessing
-                ? hasGuessed
-                  ? 'PALPITE ENVIADO · AGUARDANDO PARCEIRO'
-                  : 'TOQUE NO MAPA PARA MARCAR SEU PALPITE'
-                : 'DISTÂNCIAS NO MAPA'}
-            </Text>
-          </View>
-          {isGuessing && cur.partner_guessed && !hasGuessed ? (
-            <Text style={[styles.partnerDoneTag, { color: colors.accent }]}>
-              Parceiro já marcou
-            </Text>
-          ) : null}
-        </View>
-
-        <Pressable
-          onPress={handleMapPress}
-          onLayout={handleMapLayout}
-          style={[styles.mapWrap, { borderColor: colors.border }]}
-        >
-          <Svg width="100%" height="100%" viewBox="0 0 360 180" preserveAspectRatio="none">
-            <Rect x={0} y={0} width={360} height={180} fill="#F3EFE6" />
-            {/* Grade de paralelos e meridianos */}
-            <G stroke="#E2DBD0" strokeWidth={0.5}>
-              <Line x1={0} y1={90} x2={360} y2={90} strokeDasharray="2,2" />
-              <Line x1={0} y1={66.5} x2={360} y2={66.5} />
-              <Line x1={0} y1={113.5} x2={360} y2={113.5} />
-              <Line x1={60} y1={0} x2={60} y2={180} />
-              <Line x1={120} y1={0} x2={120} y2={180} />
-              <Line x1={180} y1={0} x2={180} y2={180} />
-              <Line x1={240} y1={0} x2={240} y2={180} />
-              <Line x1={300} y1={0} x2={300} y2={180} />
-            </G>
-            {/* Continentes */}
-            <G fill="#E4DDD0" stroke="#BFB5A4" strokeWidth={0.6}>
-              {CONTINENT_POLYGONS.map((pts, idx) => (
-                <Polygon key={idx} points={pts} />
-              ))}
-            </G>
-
-            {/* Linhas de distância e pinos quando revelado */}
-            {targetSvg && guessASvg ? (
-              <Line
-                x1={guessASvg.x}
-                y1={guessASvg.y}
-                x2={targetSvg.x}
-                y2={targetSvg.y}
-                stroke={colors.partnerA}
-                strokeWidth={1.1}
-                strokeDasharray="3,2"
-              />
-            ) : null}
-            {targetSvg && guessBSvg ? (
-              <Line
-                x1={guessBSvg.x}
-                y1={guessBSvg.y}
-                x2={targetSvg.x}
-                y2={targetSvg.y}
-                stroke={colors.partnerB}
-                strokeWidth={1.1}
-                strokeDasharray="3,2"
-              />
-            ) : null}
-
-            {/* Pino do alvo (terracota) */}
-            {targetSvg ? (
-              <G>
-                <Circle cx={targetSvg.x} cy={targetSvg.y} r={5.2} fill={colors.accent} opacity={0.22} />
-                <Circle cx={targetSvg.x} cy={targetSvg.y} r={3} fill={colors.accent} stroke="#FFFDFA" strokeWidth={0.9} />
-              </G>
-            ) : null}
-
-            {/* Pinos revelados de ambos */}
-            {targetSvg && guessASvg ? (
-              <Circle cx={guessASvg.x} cy={guessASvg.y} r={2.8} fill={colors.partnerA} stroke="#FFFDFA" strokeWidth={0.8} />
-            ) : null}
-            {targetSvg && guessBSvg ? (
-              <Circle cx={guessBSvg.x} cy={guessBSvg.y} r={2.8} fill={colors.partnerB} stroke="#FFFDFA" strokeWidth={0.8} />
-            ) : null}
-
-            {/* Pino em rascunho ou já enviado durante fase guessing */}
-            {!targetSvg && activePinSvg ? (
-              <G>
-                <Circle cx={activePinSvg.x} cy={activePinSvg.y} r={5} fill={myColor} opacity={0.2} />
-                <Circle cx={activePinSvg.x} cy={activePinSvg.y} r={2.8} fill={myColor} stroke="#FFFDFA" strokeWidth={0.9} />
-              </G>
-            ) : null}
-          </Svg>
-        </Pressable>
-
-        {isGuessing && !hasGuessed ? (
-          <View style={styles.confirmRow}>
-            <Text style={[styles.coordText, { color: colors.textSecondary }]}>
-              {draftPin
-                ? `${draftPin.lat.toFixed(2)}°, ${draftPin.lng.toFixed(2)}°`
-                : 'Nenhum ponto marcado'}
-            </Text>
-            <Pressable
-              onPress={handleConfirmGuess}
-              disabled={!draftPin || busy}
-              style={[
-                styles.confirmBtn,
-                {
-                  backgroundColor: draftPin ? colors.accent : colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.confirmBtnText,
-                  { color: draftPin ? '#FFFDFA' : colors.textSecondary },
-                ]}
-              >
-                Confirmar palpite
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-
       {/* Histórico de rodadas */}
       {state.history.length > 0 ? (
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
             RODADAS ANTERIORES
           </Text>
-          {state.history.map((item) => {
-            const ga = item.guesses[state.partner_a_id];
-            const gb = item.guesses[state.partner_b_id];
-            return (
-              <View
-                key={item.round_number}
-                style={[styles.histRow, { borderTopColor: colors.border }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.histTitle, { color: colors.textPrimary }]}>
-                    {item.round_number}. {item.city}, {item.country}
-                  </Text>
-                  <Text style={[styles.histSub, { color: colors.textSecondary }]}>
-                    {item.name}
-                  </Text>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[styles.histPts, { color: colors.partnerA }]}>
-                    {nameA}: +{ga?.points ?? 0}
-                  </Text>
-                  <Text style={[styles.histPts, { color: colors.partnerB }]}>
-                    {nameB}: +{gb?.points ?? 0}
-                  </Text>
-                </View>
+          {state.history.map((h) => (
+            <View key={h.round_number} style={[styles.histRow, { borderTopColor: colors.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.histTitle, { color: colors.textPrimary }]}>
+                  {h.round_number}. {h.place?.name ?? '—'}
+                </Text>
+                <Text style={[styles.histSub, { color: colors.textSecondary }]}>
+                  {partnerNames[h.guesser_id] || 'Parceiro'} · {h.questions_count} pergunta(s) ·{' '}
+                  {h.guesses_used} chute(s)
+                </Text>
               </View>
-            );
-          })}
+              <Text
+                style={[
+                  styles.guessStatus,
+                  { color: h.won ? colors.success : colors.textMuted },
+                ]}
+              >
+                {h.won ? 'ACERTOU' : 'NÃO ACERTOU'}
+              </Text>
+            </View>
+          ))}
         </View>
       ) : null}
 
       {status === 'active' ? (
         <Pressable
-          onPress={onResign}
+          onPress={() => void onResign()}
           disabled={busy}
           style={[styles.resignBtn, { borderColor: colors.border }]}
         >
@@ -562,15 +896,21 @@ const styles = StyleSheet.create({
   },
   scoreVal: {
     fontFamily: FONTS.monoRegular,
-    fontSize: 16,
+    fontSize: 18,
   },
   roundBadge: {
+    alignItems: 'center',
     paddingHorizontal: SPACING.sm,
   },
   roundText: {
     fontFamily: FONTS.monoRegular,
     fontSize: 11,
     letterSpacing: 0.6,
+  },
+  roleText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11,
+    marginTop: 2,
   },
   card: {
     borderWidth: 1,
@@ -583,12 +923,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.xs,
+    flexWrap: 'wrap',
   },
   cardHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flex: 1,
+  },
+  headerBtnGroup: {
+    flexDirection: 'row',
+    gap: 6,
   },
   sectionLabel: {
     fontFamily: FONTS.monoRegular,
@@ -608,145 +952,187 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.sansMedium,
     fontSize: 11,
   },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+  textInput: {
+    flex: 1,
+    height: 38,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: 10,
+    fontFamily: FONTS.sansRegular,
+    fontSize: 13,
+  },
+  iconActionBtn: {
+    width: 38,
+    height: 38,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guessSubmitBtn: {
+    height: 38,
+    borderRadius: RADII.control,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultsList: {
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    overflow: 'hidden',
+  },
+  resultItem: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  resultItemTitle: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 13,
+  },
+  resultItemSub: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 11,
+    marginTop: 1,
+  },
   iframeWrap: {
     borderWidth: 1,
     borderRadius: RADII.image,
     overflow: 'hidden',
   },
-  mobileSatBox: {
-    borderWidth: 1,
-    borderRadius: RADII.control,
-    padding: SPACING.md,
-    alignItems: 'center',
-    gap: 6,
-  },
-  mobileSatTitle: {
-    fontFamily: FONTS.serifMedium,
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  mobileSatSub: {
-    fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 17,
-  },
-  cluesBox: {
-    borderTopWidth: 1,
-    paddingTop: SPACING.sm,
-    gap: 6,
-  },
-  clueText: {
-    fontFamily: FONTS.sansRegular,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  clueTextSecondary: {
-    fontFamily: FONTS.serifRegular,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  clueBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: RADII.control,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    marginTop: 2,
-  },
-  clueBtnText: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 12,
-  },
-  resultCard: {
-    borderWidth: 1,
-    borderRadius: RADII.card,
-    padding: SPACING.md,
-    gap: SPACING.sm,
-  },
-  resultTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: SPACING.sm,
-  },
-  resultPlace: {
-    fontFamily: FONTS.serifMedium,
-    fontSize: 18,
-  },
-  resultCity: {
-    fontFamily: FONTS.sansRegular,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  resultRows: {
-    borderTopWidth: 1,
-    paddingTop: SPACING.sm,
-    gap: 4,
-  },
-  resultRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  resultPlayer: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 13,
-  },
-  resultMetrics: {
+  coordText: {
     fontFamily: FONTS.monoRegular,
-    fontSize: 12,
+    fontSize: 11,
   },
   primaryBtn: {
     borderRadius: RADII.control,
     paddingVertical: 10,
     alignItems: 'center',
-    marginTop: 4,
   },
   primaryBtnText: {
     fontFamily: FONTS.sansMedium,
     fontSize: 13,
     color: '#FFFDFA',
   },
-  partnerDoneTag: {
+  waitBox: {
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    gap: 6,
+  },
+  waitTitle: {
+    fontFamily: FONTS.serifMedium,
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  waitSub: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  secretPlaceTitle: {
+    fontFamily: FONTS.serifMedium,
+    fontSize: 18,
+    marginTop: 2,
+  },
+  pendingGuessText: {
+    fontFamily: FONTS.serifMedium,
+    fontSize: 17,
+  },
+  judgeRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  judgeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: RADII.control,
+    paddingVertical: 9,
+  },
+  judgeBtnSecondaryText: {
+    fontFamily: FONTS.sansMedium,
+    fontSize: 13,
+  },
+  divider: {
+    height: 1,
+    marginVertical: 2,
+  },
+  emptySmall: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 12,
+  },
+  qaRow: {
+    borderTopWidth: 1,
+    paddingTop: SPACING.xs,
+    gap: 6,
+  },
+  qaQuestion: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  answerPillWrap: {
+    flexDirection: 'row',
+  },
+  answerBadge: {
+    fontFamily: FONTS.monoRegular,
+    fontSize: 10,
+    borderWidth: 1,
+    borderRadius: RADII.badge,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  answerBtnsRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  ansBtn: {
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  ansBtnText: {
     fontFamily: FONTS.monoRegular,
     fontSize: 10,
   },
-  mapWrap: {
-    width: '100%',
-    aspectRatio: 2,
-    borderWidth: 1,
-    borderRadius: RADII.image,
-    overflow: 'hidden',
+  waitingTag: {
+    fontFamily: FONTS.monoRegular,
+    fontSize: 10,
   },
-  confirmRow: {
+  guessRow: {
+    borderTopWidth: 1,
+    paddingTop: SPACING.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.sm,
   },
-  coordText: {
+  guessRowText: {
+    fontFamily: FONTS.sansRegular,
+    fontSize: 13,
+    flex: 1,
+  },
+  guessStatus: {
     fontFamily: FONTS.monoRegular,
-    fontSize: 11,
+    fontSize: 10,
   },
-  confirmBtn: {
-    borderRadius: RADII.control,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  confirmBtnText: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 12,
+  revealPlace: {
+    fontFamily: FONTS.serifMedium,
+    fontSize: 20,
+    marginTop: 2,
   },
   histRow: {
+    borderTopWidth: 1,
+    paddingTop: SPACING.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderTopWidth: 1,
-    paddingTop: SPACING.xs,
     gap: SPACING.sm,
   },
   histTitle: {
@@ -755,11 +1141,8 @@ const styles = StyleSheet.create({
   },
   histSub: {
     fontFamily: FONTS.sansRegular,
-    fontSize: 12,
-  },
-  histPts: {
-    fontFamily: FONTS.monoRegular,
     fontSize: 11,
+    marginTop: 1,
   },
   resignBtn: {
     borderWidth: 1,

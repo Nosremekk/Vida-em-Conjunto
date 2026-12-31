@@ -415,7 +415,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         difficulty: String(game.state.difficulty ?? 'facil'),
       };
     } else if (game.game_type === 'geoguess') {
-      config = { rounds: 5 };
+      config = { rounds: 4 };
     }
     await handleCreateGame(game.game_type, config);
   };

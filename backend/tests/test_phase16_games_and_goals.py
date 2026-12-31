@@ -89,9 +89,12 @@ def test_minesweeper_explosion(client: TestClient, headers_a: dict[str, str]) ->
     assert [0, 0] in body["state"]["mines"]
 
 
-def test_geoguess_hidden_guesses_and_scoring(
+def test_geoguess_qa_three_guesses_and_alternating_roles(
     client: TestClient, headers_a: dict[str, str], headers_b: dict[str, str]
 ) -> None:
+    rnd_res = client.get("/api/v1/games/geoguess/random", headers=headers_a)
+    assert rnd_res.status_code == 200
+    assert "name" in rnd_res.json()
 
     create_res = client.post(
         "/api/v1/games",
@@ -99,58 +102,89 @@ def test_geoguess_hidden_guesses_and_scoring(
         json={
             "game_type": "geoguess",
             "mode": "live",
-            "config": {"rounds": 2, "location_ids": ["rio-cristo", "paris-eiffel"]},
+            "config": {"rounds": 2},
         },
     )
     assert create_res.status_code == 201, create_res.text
     game = create_res.json()
     game_id = game["id"]
-    assert game["state"]["phase"] == "guessing"
-    assert game["state"]["current"]["target"] is None
-    assert game["state"]["current"]["clue_2"] is None
+    a_id = game["state"]["partner_a_id"]
+    b_id = game["state"]["partner_b_id"]
+    assert game["state"]["phase"] == "picking"
+    assert game["state"]["setter_id"] == a_id
+    assert game["state"]["guesser_id"] == b_id
 
-    # Revela pista extra
-    clue_res = client.post(
+    # Alice escolhe Jardim Botânico de Singapura
+    pick_res = client.post(
         f"/api/v1/games/{game_id}/moves",
         headers=headers_a,
-        json={"move": {"action": "reveal_clue"}},
+        json={
+            "move": {
+                "action": "pick_place",
+                "name": "Jardim Botânico de Singapura",
+                "lat": 1.3138,
+                "lng": 103.8159,
+            }
+        },
     )
-    assert clue_res.status_code == 200
-    assert clue_res.json()["state"]["current"]["clue_2"] is not None
+    assert pick_res.status_code == 200, pick_res.text
+    assert pick_res.json()["state"]["phase"] == "playing"
+    assert pick_res.json()["state"]["current"]["place"]["name"] == "Jardim Botânico de Singapura"
 
-    # Alice acerta em cheio no Rio de Janeiro (-22.95, -43.21)
-    g1 = client.post(
-        f"/api/v1/games/{game_id}/moves",
-        headers=headers_a,
-        json={"move": {"action": "guess", "lat": -22.9519, "lng": -43.2105}},
-    )
-    assert g1.status_code == 200
-    assert g1.json()["state"]["phase"] == "guessing"
-
-    # Bob consulta o jogo: não pode ver o alvo nem as coordenadas de Alice
+    # Bruno consulta o jogo: lugar secreto deve estar oculto
     bob_view = client.get(f"/api/v1/games/{game_id}", headers=headers_b)
     assert bob_view.status_code == 200
-    bob_cur = bob_view.json()["state"]["current"]
-    assert bob_cur["target"] is None
-    assert bob_cur["partner_guessed"] is True
-    assert bob_cur["guesses"] == {}
+    assert bob_view.json()["state"]["current"]["place"] is None
+    assert bob_view.json()["state"]["current"]["place_set"] is True
+    assert bob_view.json()["state"]["guesses_remaining"] == 3
 
-    # Bob chuta longe (Tóquio)
+    # Bruno faz pergunta e Alice responde "nao"
+    ask_res = client.post(
+        f"/api/v1/games/{game_id}/moves",
+        headers=headers_b,
+        json={"move": {"action": "ask", "question": "É na Europa?"}},
+    )
+    assert ask_res.status_code == 200
+    ans_res = client.post(
+        f"/api/v1/games/{game_id}/moves",
+        headers=headers_a,
+        json={"move": {"action": "answer", "question_index": 0, "answer": "nao"}},
+    )
+    assert ans_res.status_code == 200
+    assert ans_res.json()["state"]["current"]["questions"][0]["answer"] == "nao"
+
+    # Chute 1 errado -> Alice recusa -> restam 2 chutes
+    g1 = client.post(
+        f"/api/v1/games/{game_id}/moves",
+        headers=headers_b,
+        json={"move": {"action": "guess", "guess": "Central Park"}},
+    )
+    assert g1.status_code == 200
+    assert g1.json()["state"]["current"]["guesses"][0]["status"] == "pending"
+
+    j1 = client.post(
+        f"/api/v1/games/{game_id}/moves",
+        headers=headers_a,
+        json={"move": {"action": "judge_guess", "guess_index": 0, "correct": False}},
+    )
+    assert j1.status_code == 200
+    assert j1.json()["state"]["guesses_remaining"] == 2
+    assert j1.json()["state"]["phase"] == "playing"
+
+    # Chute 2 exato (sem acento) -> acerto automático e revela o lugar!
     g2 = client.post(
         f"/api/v1/games/{game_id}/moves",
         headers=headers_b,
-        json={"move": {"action": "guess", "lat": 35.68, "lng": 139.76}},
+        json={"move": {"action": "guess", "guess": "Jardim Botanico de Singapura"}},
     )
     assert g2.status_code == 200
     r1_done = g2.json()["state"]
     assert r1_done["phase"] == "round_result"
-    assert r1_done["current"]["target"]["city"] == "Rio de Janeiro"
-    a_id = r1_done["partner_a_id"]
-    b_id = r1_done["partner_b_id"]
-    assert r1_done["current"]["guesses"][a_id]["points"] == 5000
-    assert r1_done["current"]["guesses"][b_id]["points"] < 500
+    assert r1_done["current"]["won"] is True
+    assert r1_done["scores"][b_id] == 1
+    assert r1_done["current"]["place"]["name"] == "Jardim Botânico de Singapura"
 
-    # Avança para rodada 2 (Paris)
+    # Próxima rodada: revezamento (agora Bruno escolhe e Alice adivinha)
     nxt = client.post(
         f"/api/v1/games/{game_id}/moves",
         headers=headers_a,
@@ -158,19 +192,32 @@ def test_geoguess_hidden_guesses_and_scoring(
     )
     assert nxt.status_code == 200
     assert nxt.json()["state"]["current_round"] == 2
-    assert nxt.json()["state"]["phase"] == "guessing"
+    assert nxt.json()["state"]["phase"] == "picking"
+    assert nxt.json()["state"]["setter_id"] == b_id
+    assert nxt.json()["state"]["guesser_id"] == a_id
 
-    # Ambos chutam na rodada 2
-    client.post(
-        f"/api/v1/games/{game_id}/moves",
-        headers=headers_a,
-        json={"move": {"action": "guess", "lat": 48.85, "lng": 2.29}},
-    )
+    # Bruno escolhe Coliseu; Alice erra 3 chutes -> fim da rodada e da partida (Bruno vence 1x0)
     client.post(
         f"/api/v1/games/{game_id}/moves",
         headers=headers_b,
-        json={"move": {"action": "guess", "lat": 48.85, "lng": 2.29}},
+        json={"move": {"action": "pick_place", "name": "Coliseu"}},
     )
+    for idx, wrong in enumerate(["Torre Eiffel", "Big Ben", "Partenon"]):
+        client.post(
+            f"/api/v1/games/{game_id}/moves",
+            headers=headers_a,
+            json={"move": {"action": "guess", "guess": wrong}},
+        )
+        res_j = client.post(
+            f"/api/v1/games/{game_id}/moves",
+            headers=headers_b,
+            json={"move": {"action": "judge_guess", "guess_index": idx, "correct": False}},
+        )
+        assert res_j.status_code == 200
+
+    assert res_j.json()["state"]["phase"] == "round_result"
+    assert res_j.json()["state"]["current"]["won"] is False
+
     end_res = client.post(
         f"/api/v1/games/{game_id}/moves",
         headers=headers_b,
@@ -179,7 +226,7 @@ def test_geoguess_hidden_guesses_and_scoring(
     assert end_res.status_code == 200
     final = end_res.json()
     assert final["status"] == "finished"
-    assert final["winner_user_id"] == a_id
+    assert final["winner_user_id"] == b_id
     assert final["termination_reason"] == "geoguess_completed"
 
 

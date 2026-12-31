@@ -1,486 +1,69 @@
-"""Motor de jogo Adivinhe o Lugar no Mapa (GeoGuess) — 5 rodadas pelo mundo."""
+"""Motor de jogo Adivinhe o Lugar (Google Maps) — rodadas revezadas com perguntas e 3 chutes."""
 
 from __future__ import annotations
 
-import math
 import random
+import unicodedata
 from typing import Any
 
 from app.errors import AppError
 from app.games.base import GameEngine, InitialGameData, MoveResult
 
-# Banco curado de 40 lugares icônicos do Brasil e do mundo (coordenadas reais).
-LOCATIONS: list[dict[str, Any]] = [
-    {
-        "id": "rio-cristo",
-        "name": "Cristo Redentor",
-        "city": "Rio de Janeiro",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -22.9519,
-        "lng": -43.2105,
-        "clue_1": "América do Sul · Litoral tropical com morros de granito e baía",
-        "clue_2": "Monumento Art Déco no topo de uma montanha dentro de floresta urbana",
-    },
-    {
-        "id": "sp-masp",
-        "name": "Avenida Paulista",
-        "city": "São Paulo",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -23.5614,
-        "lng": -46.6559,
-        "clue_1": "América do Sul · Metrópole densa em planalto subtropical",
-        "clue_2": "Grande avenida financeira com museu suspenso por pilares vermelhos",
-    },
-    {
-        "id": "foz-iguacu",
-        "name": "Cataratas do Iguaçu",
-        "city": "Foz do Iguaçu",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -25.6953,
-        "lng": -54.4367,
-        "clue_1": "América do Sul · Fronteira entre dois países em mata subtropical",
-        "clue_2": "Conjunto monumental de quedas d'água em formato de ferradura",
-    },
-    {
-        "id": "salvador-pelourinho",
-        "name": "Pelourinho",
-        "city": "Salvador",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -12.9718,
-        "lng": -38.5085,
-        "clue_1": "América do Sul · Costa atlântica tropical de clima quente",
-        "clue_2": "Centro histórico colonial de ladeiras de pedra e casarões coloridos",
-    },
-    {
-        "id": "lencois-maranhenses",
-        "name": "Lençóis Maranhenses",
-        "city": "Barreirinhas",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -2.4859,
-        "lng": -43.1284,
-        "clue_1": "América do Sul · Costa equatorial próximo à linha do Equador",
-        "clue_2": "Imenso campo de dunas brancas intercalado por lagoas de água da chuva",
-    },
-    {
-        "id": "ouro-preto",
-        "name": "Praça Tiradentes",
-        "city": "Ouro Preto",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -20.3855,
-        "lng": -43.5035,
-        "clue_1": "América do Sul · Região serrana e montanhosa no interior",
-        "clue_2": "Cidade barroca do ciclo do ouro com igrejas e ruas íngremes",
-    },
-    {
-        "id": "brasilia-congresso",
-        "name": "Esplanada dos Ministérios",
-        "city": "Brasília",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -15.7998,
-        "lng": -47.8645,
-        "clue_1": "América do Sul · Planalto central de clima seco e cerrado",
-        "clue_2": "Capital modernista planejada com eixo monumental e duas cúpulas gêmeas",
-    },
-    {
-        "id": "noronha-sancho",
-        "name": "Baía do Sancho",
-        "city": "Fernando de Noronha",
-        "country": "Brasil",
-        "continent": "América do Sul",
-        "lat": -3.8547,
-        "lng": -32.4437,
-        "clue_1": "América do Sul · Arquipélago vulcânico isolado no Atlântico",
-        "clue_2": "Praia cercada por falésias altas e águas cristalinas de preservação",
-    },
-    {
-        "id": "machu-picchu",
-        "name": "Machu Picchu",
-        "city": "Cusco",
-        "country": "Peru",
-        "continent": "América do Sul",
-        "lat": -13.1631,
-        "lng": -72.5450,
-        "clue_1": "América do Sul · Cordilheira dos Andes em alta altitude",
-        "clue_2": "Cidadela de pedra pré-colombiana cercada por picos verdes e nuvens",
-    },
-    {
-        "id": "buenos-aires-obelisco",
-        "name": "Obelisco e Av. 9 de Julio",
-        "city": "Buenos Aires",
-        "country": "Argentina",
-        "continent": "América do Sul",
-        "lat": -34.6037,
-        "lng": -58.3816,
-        "clue_1": "América do Sul · Estuário do Rio da Prata em zona temperada",
-        "clue_2": "Uma das avenidas mais largas do mundo com obelisco branco no centro",
-    },
-    {
-        "id": "atacama-valle",
-        "name": "Valle de la Luna",
-        "city": "San Pedro de Atacama",
-        "country": "Chile",
-        "continent": "América do Sul",
-        "lat": -22.9228,
-        "lng": -68.2932,
-        "clue_1": "América do Sul · Deserto árido de altitude ao lado dos Andes",
-        "clue_2": "Formações de sal e argila que lembram a superfície lunar",
-    },
-    {
-        "id": "patagonia-fitz-roy",
-        "name": "Monte Fitz Roy",
-        "city": "El Chaltén",
-        "country": "Argentina",
-        "continent": "América do Sul",
-        "lat": -49.2712,
-        "lng": -73.0432,
-        "clue_1": "América do Sul · Extremo sul em região de geleiras e ventos fortes",
-        "clue_2": "Picos afiados de granito muito procurados para trilhas na Patagônia",
-    },
-    {
-        "id": "paris-eiffel",
-        "name": "Torre Eiffel",
-        "city": "Paris",
-        "country": "França",
-        "continent": "Europa",
-        "lat": 48.8584,
-        "lng": 2.2945,
-        "clue_1": "Europa Ocidental · Capital cortada por um rio histórico",
-        "clue_2": "Torre metálica treliçada erguida para a Exposição Universal de 1889",
-    },
-    {
-        "id": "roma-coliseu",
-        "name": "Coliseu",
-        "city": "Roma",
-        "country": "Itália",
-        "continent": "Europa",
-        "lat": 41.8902,
-        "lng": 12.4922,
-        "clue_1": "Europa Meridional · Península mediterrânea de clima ameno",
-        "clue_2": "Anfiteatro oval de pedra construído no século I",
-    },
-    {
-        "id": "veneza-san-marco",
-        "name": "Praça de São Marcos",
-        "city": "Veneza",
-        "country": "Itália",
-        "continent": "Europa",
-        "lat": 45.4342,
-        "lng": 12.3388,
-        "clue_1": "Europa Meridional · Lagoa no norte do Mar Adriático",
-        "clue_2": "Cidade construída sobre dezenas de ilhas ligadas por canais e pontes",
-    },
-    {
-        "id": "lisboa-belem",
-        "name": "Torre de Belém",
-        "city": "Lisboa",
-        "country": "Portugal",
-        "continent": "Europa",
-        "lat": 38.6916,
-        "lng": -9.2160,
-        "clue_1": "Europa Ocidental · Foz de um grande rio voltada ao Atlântico",
-        "clue_2": "Fortificação manuelina à beira d'água ligada às grandes navegações",
-    },
-    {
-        "id": "barcelona-sagrada",
-        "name": "Templo da Sagrada Família",
-        "city": "Barcelona",
-        "country": "Espanha",
-        "continent": "Europa",
-        "lat": 41.4036,
-        "lng": 2.1744,
-        "clue_1": "Europa Meridional · Costa mediterrânea com quarteirões octogonais",
-        "clue_2": "Basílica modernista em construção há mais de um século",
-    },
-    {
-        "id": "londres-big-ben",
-        "name": "Palácio de Westminster",
-        "city": "Londres",
-        "country": "Reino Unido",
-        "continent": "Europa",
-        "lat": 51.5007,
-        "lng": -0.1246,
-        "clue_1": "Europa Ocidental · Ilha de clima temperado chuvoso",
-        "clue_2": "Parlamento neogótico à margem do rio com famosa torre do relógio",
-    },
-    {
-        "id": "atenas-acropole",
-        "name": "Acrópole e Partenon",
-        "city": "Atenas",
-        "country": "Grécia",
-        "continent": "Europa",
-        "lat": 37.9715,
-        "lng": 23.7257,
-        "clue_1": "Europa Sudeste · Península banhada pelo Mar Egeu",
-        "clue_2": "Ruínas clássicas de mármore no topo de uma colina rochosa",
-    },
-    {
-        "id": "santorini-oia",
-        "name": "Oia",
-        "city": "Santorini",
-        "country": "Grécia",
-        "continent": "Europa",
-        "lat": 36.4618,
-        "lng": 25.3753,
-        "clue_1": "Europa Sudeste · Ilha vulcânica em formato de meia-lua",
-        "clue_2": "Vila de casas caiadas de branco e cúpulas azuis sobre falésia",
-    },
-    {
-        "id": "amsterda-canais",
-        "name": "Anel de Canais",
-        "city": "Amsterdã",
-        "country": "Países Baixos",
-        "continent": "Europa",
-        "lat": 52.3676,
-        "lng": 4.9041,
-        "clue_1": "Europa Ocidental · Território plano próximo ao Mar do Norte",
-        "clue_2": "Canais concêntricos ladeados por casas estreitas de tijolo e bicicletas",
-    },
-    {
-        "id": "praga-ponte-carlos",
-        "name": "Ponte Carlos",
-        "city": "Praga",
-        "country": "República Tcheca",
-        "continent": "Europa",
-        "lat": 50.0865,
-        "lng": 14.4114,
-        "clue_1": "Europa Central · Cidade histórica cortada por um rio sinuoso",
-        "clue_2": "Ponte medieval de pedra com estátuas barrocas e telhados vermelhos",
-    },
-    {
-        "id": "islandia-reykjavik",
-        "name": "Hallgrímskirkja",
-        "city": "Reykjavík",
-        "country": "Islândia",
-        "continent": "Europa",
-        "lat": 64.1417,
-        "lng": -21.9266,
-        "clue_1": "Europa Setentrional · Ilha vulcânica próxima ao Círculo Polar Ártico",
-        "clue_2": "Igreja moderna de concreto inspirada em colunas de basalto",
-    },
-    {
-        "id": "istambul-hagia",
-        "name": "Hagia Sophia",
-        "city": "Istambul",
-        "country": "Turquia",
-        "continent": "Europa / Ásia",
-        "lat": 41.0086,
-        "lng": 28.9802,
-        "clue_1": "Transcontinental · Estreito que liga dois mares e dois continentes",
-        "clue_2": "Grande cúpula bizantina cercada por quatro minaretes",
-    },
-    {
-        "id": "ny-central-park",
-        "name": "Central Park e Manhattan",
-        "city": "Nova York",
-        "country": "Estados Unidos",
-        "continent": "América do Norte",
-        "lat": 40.7829,
-        "lng": -73.9654,
-        "clue_1": "América do Norte · Costa leste atlântica em ilha densamente verticalizada",
-        "clue_2": "Grande retângulo verde cercado por arranha-céus em malha ortogonal",
-    },
-    {
-        "id": "sf-golden-gate",
-        "name": "Ponte Golden Gate",
-        "city": "São Francisco",
-        "country": "Estados Unidos",
-        "continent": "América do Norte",
-        "lat": 37.8199,
-        "lng": -122.4783,
-        "clue_1": "América do Norte · Costa do Pacífico frequentemente coberta por névoa",
-        "clue_2": "Ponte pênsil vermelho-alaranjada cruzando a entrada de uma baía",
-    },
-    {
-        "id": "grand-canyon",
-        "name": "Grand Canyon",
-        "city": "Arizona",
-        "country": "Estados Unidos",
-        "continent": "América do Norte",
-        "lat": 36.1069,
-        "lng": -112.1129,
-        "clue_1": "América do Norte · Planalto árido de rochas avermelhadas",
-        "clue_2": "Desfiladeiro gigantesco esculpido ao longo de milhões de anos por um rio",
-    },
-    {
-        "id": "chichen-itza",
-        "name": "Chichén Itzá",
-        "city": "Yucatán",
-        "country": "México",
-        "continent": "América do Norte",
-        "lat": 20.6843,
-        "lng": -88.5678,
-        "clue_1": "América do Norte · Península tropical de vegetação plana e cenotes",
-        "clue_2": "Pirâmide maia escalonada cercada por floresta baixa",
-    },
-    {
-        "id": "banff-louise",
-        "name": "Lago Louise",
-        "city": "Banff",
-        "country": "Canadá",
-        "continent": "América do Norte",
-        "lat": 51.4167,
-        "lng": -116.2167,
-        "clue_1": "América do Norte · Montanhas Rochosas com florestas de coníferas",
-        "clue_2": "Lago glacial de cor azul-turquesa aos pés de paredões nevados",
-    },
-    {
-        "id": "toquio-shibuya",
-        "name": "Cruzamento de Shibuya",
-        "city": "Tóquio",
-        "country": "Japão",
-        "continent": "Ásia",
-        "lat": 35.6595,
-        "lng": 139.7004,
-        "clue_1": "Ásia Oriental · Arquipélago no Pacífico com metrópole gigantesca",
-        "clue_2": "Famoso cruzamento de pedestres em diagonal cercado por estações de trem",
-    },
-    {
-        "id": "quioto-fushimi",
-        "name": "Templo Kiyomizu-dera",
-        "city": "Quioto",
-        "country": "Japão",
-        "continent": "Ásia",
-        "lat": 34.9949,
-        "lng": 135.7850,
-        "clue_1": "Ásia Oriental · Antiga capital imperial cercada por colinas arborizadas",
-        "clue_2": "Templo tradicional de madeira sustentado por pilares sobre a encosta",
-    },
-    {
-        "id": "seul-gyeongbokgung",
-        "name": "Palácio Gyeongbokgung",
-        "city": "Seul",
-        "country": "Coreia do Sul",
-        "continent": "Ásia",
-        "lat": 37.5796,
-        "lng": 126.9770,
-        "clue_1": "Ásia Oriental · Península montanhosa de quatro estações bem definidas",
-        "clue_2": "Complexo palaciano real da dinastia Joseon no coração da capital moderna",
-    },
-    {
-        "id": "taj-mahal",
-        "name": "Taj Mahal",
-        "city": "Agra",
-        "country": "Índia",
-        "continent": "Ásia",
-        "lat": 27.1751,
-        "lng": 78.0421,
-        "clue_1": "Ásia Meridional · Planície fluvial quente no norte do subcontinente",
-        "clue_2": "Mausoléu simétrico de mármore branco com jardins geométricos e espelho d'água",
-    },
-    {
-        "id": "dubai-burj",
-        "name": "Burj Khalifa",
-        "city": "Dubai",
-        "country": "Emirados Árabes",
-        "continent": "Ásia",
-        "lat": 25.1972,
-        "lng": 55.2744,
-        "clue_1": "Oriente Médio · Costa desértica no Golfo Pérsico",
-        "clue_2": "Arranha-céu mais alto do mundo ao lado de fontes e lago artificial",
-    },
-    {
-        "id": "singapura-marina",
-        "name": "Marina Bay e Gardens by the Bay",
-        "city": "Singapura",
-        "country": "Singapura",
-        "continent": "Ásia",
-        "lat": 1.2834,
-        "lng": 103.8607,
-        "clue_1": "Sudeste Asiático · Cidade-Estado insular quase na linha do Equador",
-        "clue_2": "Três torres unidas por terraço em forma de barco junto a jardins futuristas",
-    },
-    {
-        "id": "gize-piramides",
-        "name": "Pirâmides de Gizé",
-        "city": "Gizé",
-        "country": "Egito",
-        "continent": "África",
-        "lat": 29.9792,
-        "lng": 31.1342,
-        "clue_1": "Norte da África · Borda do deserto ao lado do vale fértil do Nilo",
-        "clue_2": "Três grandes pirâmides de pedra na fronteira com uma grande metrópole",
-    },
-    {
-        "id": "cidade-do-cabo",
-        "name": "Table Mountain",
-        "city": "Cidade do Cabo",
-        "country": "África do Sul",
-        "continent": "África",
-        "lat": -33.9628,
-        "lng": 18.4098,
-        "clue_1": "África Austral · Península onde se aproximam dois oceanos",
-        "clue_2": "Montanha de topo perfeitamente plano dominando a baía e o porto",
-    },
-    {
-        "id": "marrakech-medina",
-        "name": "Praça Jemaa el-Fna",
-        "city": "Marrakech",
-        "country": "Marrocos",
-        "continent": "África",
-        "lat": 31.6258,
-        "lng": -7.9891,
-        "clue_1": "Norte da África · Planície avermelhada próxima à Cordilheira do Atlas",
-        "clue_2": "Medina murada com ruelas labirínticas, mercados e minarete histórico",
-    },
-    {
-        "id": "sydney-opera",
-        "name": "Opera House",
-        "city": "Sydney",
-        "country": "Austrália",
-        "continent": "Oceania",
-        "lat": -33.8568,
-        "lng": 151.2153,
-        "clue_1": "Oceania · Costa sudeste com grande baía recortada",
-        "clue_2": "Casa de espetáculos com telhados brancos em forma de velas à beira-mar",
-    },
-    {
-        "id": "queenstown-nz",
-        "name": "Lago Wakatipu",
-        "city": "Queenstown",
-        "country": "Nova Zelândia",
-        "continent": "Oceania",
-        "lat": -45.0312,
-        "lng": 168.6626,
-        "clue_1": "Oceania · Ilha Sul montanhosa de clima alpino",
-        "clue_2": "Cidade cercada por picos nevados às margens de um longo lago glacial",
-    },
+# Sugestões aleatórias caso quem escolhe queira inspiração rápida.
+RANDOM_PLACES: list[dict[str, Any]] = [
+    {"name": "Jardim Botânico de Singapura", "lat": 1.3138, "lng": 103.8159},
+    {"name": "Cristo Redentor, Rio de Janeiro", "lat": -22.9519, "lng": -43.2105},
+    {"name": "Cataratas do Iguaçu, Paraná", "lat": -25.6953, "lng": -54.4367},
+    {"name": "Lençóis Maranhenses, Maranhão", "lat": -2.4859, "lng": -43.1284},
+    {"name": "Pelourinho, Salvador", "lat": -12.9718, "lng": -38.5085},
+    {"name": "Baía do Sancho, Fernando de Noronha", "lat": -3.8547, "lng": -32.4437},
+    {"name": "Machu Picchu, Peru", "lat": -13.1631, "lng": -72.5450},
+    {"name": "Valle de la Luna, Atacama", "lat": -22.9228, "lng": -68.2932},
+    {"name": "Torre Eiffel, Paris", "lat": 48.8584, "lng": 2.2945},
+    {"name": "Coliseu, Roma", "lat": 41.8902, "lng": 12.4922},
+    {"name": "Praça de São Marcos, Veneza", "lat": 45.4342, "lng": 12.3388},
+    {"name": "Torre de Belém, Lisboa", "lat": 38.6916, "lng": -9.2160},
+    {"name": "Sagrada Família, Barcelona", "lat": 41.4036, "lng": 2.1744},
+    {"name": "Big Ben, Londres", "lat": 51.5007, "lng": -0.1246},
+    {"name": "Oia, Santorini", "lat": 36.4618, "lng": 25.3753},
+    {"name": "Acrópole de Atenas, Grécia", "lat": 37.9715, "lng": 23.7257},
+    {"name": "Ponte Carlos, Praga", "lat": 50.0865, "lng": 14.4114},
+    {"name": "Hallgrímskirkja, Reykjavík", "lat": 64.1417, "lng": -21.9266},
+    {"name": "Hagia Sophia, Istambul", "lat": 41.0086, "lng": 28.9802},
+    {"name": "Central Park, Nova York", "lat": 40.7829, "lng": -73.9654},
+    {"name": "Ponte Golden Gate, São Francisco", "lat": 37.8199, "lng": -122.4783},
+    {"name": "Grand Canyon, Arizona", "lat": 36.1069, "lng": -112.1129},
+    {"name": "Chichén Itzá, México", "lat": 20.6843, "lng": -88.5678},
+    {"name": "Lago Louise, Canadá", "lat": 51.4167, "lng": -116.2167},
+    {"name": "Cruzamento de Shibuya, Tóquio", "lat": 35.6595, "lng": 139.7004},
+    {"name": "Templo Kiyomizu-dera, Quioto", "lat": 34.9949, "lng": 135.7850},
+    {"name": "Taj Mahal, Índia", "lat": 27.1751, "lng": 78.0421},
+    {"name": "Burj Khalifa, Dubai", "lat": 25.1972, "lng": 55.2744},
+    {"name": "Pirâmides de Gizé, Egito", "lat": 29.9792, "lng": 31.1342},
+    {"name": "Table Mountain, Cidade do Cabo", "lat": -33.9628, "lng": 18.4098},
+    {"name": "Opera House, Sydney", "lat": -33.8568, "lng": 151.2153},
+    {"name": "Monte Fitz Roy, Patagônia", "lat": -49.2712, "lng": -73.0432},
 ]
 
-_LOCATION_BY_ID: dict[str, dict[str, Any]] = {loc["id"]: loc for loc in LOCATIONS}
+MAX_GUESSES_PER_ROUND = 3
 
 
-def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    """Distância em quilômetros entre dois pontos na Terra."""
-    r = 6371.0
-    p1 = math.radians(lat1)
-    p2 = math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lng2 - lng1)
-    a = math.sin(dp / 2.0) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2.0) ** 2
-    c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
-    return round(r * c, 1)
+def _normalize_text(text: str) -> str:
+    nfkd = unicodedata.normalize("NFD", text.strip().lower())
+    cleaned = "".join(ch for ch in nfkd if unicodedata.category(ch) != "Mn")
+    return " ".join(cleaned.split())
 
 
-def _score_from_distance(distance_km: float) -> int:
-    """Pontuação estilo GeoGuessr: 0 km = 5000 pts, decaimento exponencial suave."""
-    if distance_km <= 25.0:
-        return 5000
-    return int(round(5000.0 * math.exp(-distance_km / 2000.0)))
+def get_random_place() -> dict[str, Any]:
+    return dict(random.choice(RANDOM_PLACES))
 
 
 class GeoGuessEngine(GameEngine):
-    """Jogo de adivinhar lugares do mundo no mapa (5 rodadas)."""
+    """Jogo de adivinhar lugares no mapa: um escolhe, outro pergunta e tem 3 chutes, revezando."""
 
     game_type = "geoguess"
     display_name = "Adivinhe o Lugar"
-    description = "Adivinhe lugares do mundo pela vista satélite do Google Maps e pistas."
+    description = "Um escolhe um lugar no mapa; o outro faz perguntas e tem 3 chutes."
 
     def create_initial_state(
         self,
@@ -490,49 +73,40 @@ class GeoGuessEngine(GameEngine):
         config: dict[str, Any],
     ) -> InitialGameData:
         cfg = config or {}
-        raw_rounds = cfg.get("rounds", 5)
+        raw_rounds = cfg.get("rounds", 4)
         try:
-            rounds_total = max(1, min(5, int(raw_rounds)))
+            rounds_total = max(2, min(10, int(raw_rounds)))
         except (TypeError, ValueError):
-            rounds_total = 5
+            rounds_total = 4
 
-        location_ids = cfg.get("location_ids")
-        chosen: list[dict[str, Any]] = []
-        if isinstance(location_ids, list) and location_ids:
-            for lid in location_ids[:rounds_total]:
-                loc = _LOCATION_BY_ID.get(str(lid))
-                if loc:
-                    chosen.append(dict(loc))
-        if not chosen:
-            chosen = [
-                dict(loc) for loc in random.sample(LOCATIONS, k=min(rounds_total, len(LOCATIONS)))
-            ]
-
-        rounds_total = len(chosen)
         players = {"player_a": creator_id, "player_b": opponent_id}
         state = {
-            "mode": "competitive",
+            "mode": "alternating",
             "rounds_total": rounds_total,
             "current_round": 1,
-            "phase": "guessing",
+            "phase": "picking",  # picking | playing | round_result | finished
             "partner_a_id": creator_id,
             "partner_b_id": opponent_id,
+            "setter_id": creator_id,
+            "guesser_id": opponent_id,
+            "max_guesses": MAX_GUESSES_PER_ROUND,
             "scores": {creator_id: 0, opponent_id: 0},
-            "rounds": [
-                {
-                    "round_number": idx + 1,
-                    "location": loc,
-                    "clue_2_revealed": False,
-                    "guesses": {},
-                }
-                for idx, loc in enumerate(chosen)
-            ],
+            "current": {
+                "round_number": 1,
+                "setter_id": creator_id,
+                "guesser_id": opponent_id,
+                "place": None,
+                "questions": [],
+                "guesses": [],
+                "won": None,  # bool | None
+            },
+            "history": [],
         }
         return InitialGameData(
             players=players,
             state=state,
             history=[],
-            turn_user_id=None,
+            turn_user_id=creator_id,
         )
 
     def validate_and_apply_move(
@@ -553,7 +127,7 @@ class GeoGuessEngine(GameEngine):
                 message="Jogador não pertence a esta partida.",
             )
 
-        phase = state.get("phase", "guessing")
+        phase = str(state.get("phase", "picking"))
         if phase == "finished":
             raise AppError(
                 status_code=409,
@@ -562,139 +136,339 @@ class GeoGuessEngine(GameEngine):
             )
 
         action = str(move_payload.get("action") or "").strip().lower()
-        current_idx = int(state["current_round"]) - 1
-        cur_round = state["rounds"][current_idx]
+        setter_id = str(state["setter_id"])
+        guesser_id = str(state["guesser_id"])
+        new_state = self._clone(state)
+        cur = new_state["current"]
         new_history = list(history)
 
-        if action == "reveal_clue":
-            if phase != "guessing":
+        if action == "pick_place":
+            if phase != "picking":
                 raise AppError(
                     status_code=400,
                     code="INVALID_MOVE",
-                    message="Pistas só podem ser reveladas durante a rodada.",
+                    message="O lugar desta rodada já foi escolhido.",
                 )
-            if cur_round.get("clue_2_revealed"):
+            if player_id != setter_id:
                 raise AppError(
-                    status_code=400,
-                    code="INVALID_MOVE",
-                    message="A pista extra desta rodada já foi revelada.",
+                    status_code=403,
+                    code="NOT_YOUR_TURN",
+                    message="Apenas quem escolhe o lugar pode definir o destino desta rodada.",
                 )
-            new_state = self._clone(state)
-            new_state["rounds"][current_idx]["clue_2_revealed"] = True
-            record = {"action": "reveal_clue", "round": current_idx + 1, "by": player_id}
-            new_history.append(record)
-            game_status, winner, reason = self.check_status(state=new_state, players=players)
-            return MoveResult(
-                move_record=record,
-                state=new_state,
-                history=new_history,
-                status=game_status,
-                turn_user_id=None,
-                winner_user_id=winner,
-                termination_reason=reason,
-            )
+            name = str(move_payload.get("name") or "").strip()
+            if len(name) < 2 or len(name) > 160:
+                raise AppError(
+                    status_code=422,
+                    code="INVALID_MOVE",
+                    message="Informe o nome do lugar (entre 2 e 160 caracteres).",
+                )
+            lat = move_payload.get("lat")
+            lng = move_payload.get("lng")
+            parsed_lat: float | None = None
+            parsed_lng: float | None = None
+            if lat is not None and lng is not None:
+                try:
+                    parsed_lat = round(float(lat), 5)
+                    parsed_lng = round(float(lng), 5)
+                except (TypeError, ValueError) as exc:
+                    raise AppError(
+                        status_code=422,
+                        code="INVALID_MOVE",
+                        message="Coordenadas inválidas.",
+                    ) from exc
+                if not (-90.0 <= parsed_lat <= 90.0) or not (-180.0 <= parsed_lng <= 180.0):
+                    raise AppError(
+                        status_code=422,
+                        code="INVALID_MOVE",
+                        message="Coordenadas fora dos limites do mapa.",
+                    )
+            note = str(move_payload.get("note") or "").strip()[:160] or None
 
-        if action == "guess":
-            if phase != "guessing":
+            cur["place"] = {
+                "name": name,
+                "lat": parsed_lat,
+                "lng": parsed_lng,
+                "note": note,
+            }
+            new_state["phase"] = "playing"
+            record = {"action": "pick_place", "round": cur["round_number"], "by": player_id}
+            new_history.append(record)
+            return self._finish_move(new_state, new_history, players, record)
+
+        if action == "ask":
+            if phase != "playing":
                 raise AppError(
                     status_code=400,
                     code="INVALID_MOVE",
-                    message="Esta rodada já foi revelada. Avance para a próxima.",
+                    message="Só é possível perguntar durante a rodada.",
                 )
-            if player_id in cur_round["guesses"]:
+            if player_id != guesser_id:
+                raise AppError(
+                    status_code=403,
+                    code="NOT_YOUR_TURN",
+                    message="Apenas quem está adivinhando pode fazer perguntas.",
+                )
+            question = str(move_payload.get("question") or "").strip()
+            if len(question) < 2 or len(question) > 240:
+                raise AppError(
+                    status_code=422,
+                    code="INVALID_MOVE",
+                    message="Escreva uma pergunta entre 2 e 240 caracteres.",
+                )
+            cur["questions"].append({"q": question, "answer": None, "note": None})
+            record = {
+                "action": "ask",
+                "round": cur["round_number"],
+                "by": player_id,
+                "question": question,
+            }
+            new_history.append(record)
+            return self._finish_move(new_state, new_history, players, record)
+
+        if action == "answer":
+            if phase != "playing":
                 raise AppError(
                     status_code=400,
                     code="INVALID_MOVE",
-                    message="Você já registrou seu palpite nesta rodada.",
+                    message="A rodada não está aberta para respostas.",
+                )
+            if player_id != setter_id:
+                raise AppError(
+                    status_code=403,
+                    code="NOT_YOUR_TURN",
+                    message="Apenas quem escolheu o lugar pode responder às perguntas.",
                 )
             try:
-                lat = float(move_payload["lat"])
-                lng = float(move_payload["lng"])
+                q_idx = int(move_payload["question_index"])
             except (KeyError, TypeError, ValueError) as exc:
                 raise AppError(
                     status_code=422,
                     code="INVALID_MOVE",
-                    message="Informe latitude e longitude válidas.",
+                    message="Informe question_index válido.",
                 ) from exc
-
-            if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+            if q_idx < 0 or q_idx >= len(cur["questions"]):
+                raise AppError(
+                    status_code=404,
+                    code="NOT_FOUND",
+                    message="Pergunta não encontrada.",
+                )
+            answer = str(move_payload.get("answer") or "").strip().lower()
+            if answer not in ("sim", "nao", "talvez"):
                 raise AppError(
                     status_code=422,
                     code="INVALID_MOVE",
-                    message="Coordenadas fora dos limites do mapa.",
+                    message="Responda com 'sim', 'nao' ou 'talvez'.",
+                )
+            note = str(move_payload.get("note") or "").strip()[:140] or None
+            cur["questions"][q_idx]["answer"] = answer
+            cur["questions"][q_idx]["note"] = note
+            record = {
+                "action": "answer",
+                "round": cur["round_number"],
+                "by": player_id,
+                "question_index": q_idx,
+                "answer": answer,
+            }
+            new_history.append(record)
+            return self._finish_move(new_state, new_history, players, record)
+
+        if action == "guess":
+            if phase != "playing":
+                raise AppError(
+                    status_code=400,
+                    code="INVALID_MOVE",
+                    message="A rodada não está aberta para chutes.",
+                )
+            if player_id != guesser_id:
+                raise AppError(
+                    status_code=403,
+                    code="NOT_YOUR_TURN",
+                    message="Apenas quem está adivinhando pode chutar.",
+                )
+            max_guesses = int(new_state.get("max_guesses", MAX_GUESSES_PER_ROUND))
+            if len(cur["guesses"]) >= max_guesses:
+                raise AppError(
+                    status_code=400,
+                    code="INVALID_MOVE",
+                    message="Todos os chutes desta rodada já foram usados.",
+                )
+            if any(g["status"] == "pending" for g in cur["guesses"]):
+                raise AppError(
+                    status_code=400,
+                    code="INVALID_MOVE",
+                    message="Aguarde a confirmação do chute anterior antes de chutar novamente.",
+                )
+            guess_text = str(move_payload.get("guess") or "").strip()
+            if len(guess_text) < 2 or len(guess_text) > 160:
+                raise AppError(
+                    status_code=422,
+                    code="INVALID_MOVE",
+                    message="Informe um chute entre 2 e 160 caracteres.",
                 )
 
-            loc = cur_round["location"]
-            dist_km = _haversine_km(lat, lng, float(loc["lat"]), float(loc["lng"]))
-            pts = _score_from_distance(dist_km)
-
-            new_state = self._clone(state)
-            new_round = new_state["rounds"][current_idx]
-            new_round["guesses"][player_id] = {
-                "lat": round(lat, 4),
-                "lng": round(lng, 4),
-                "distance_km": dist_km,
-                "points": pts,
-            }
-
-            if partner_a_id in new_round["guesses"] and partner_b_id in new_round["guesses"]:
-                new_state["scores"][partner_a_id] = int(
-                    new_state["scores"].get(partner_a_id, 0)
-                ) + int(new_round["guesses"][partner_a_id]["points"])
-                new_state["scores"][partner_b_id] = int(
-                    new_state["scores"].get(partner_b_id, 0)
-                ) + int(new_round["guesses"][partner_b_id]["points"])
+            secret_name = str(cur["place"]["name"]) if cur.get("place") else ""
+            exact_match = _normalize_text(guess_text) == _normalize_text(secret_name)
+            if exact_match:
+                cur["guesses"].append({"text": guess_text, "status": "correct"})
+                cur["won"] = True
+                new_state["scores"][guesser_id] = int(new_state["scores"].get(guesser_id, 0)) + 1
                 new_state["phase"] = "round_result"
+            else:
+                cur["guesses"].append({"text": guess_text, "status": "pending"})
 
-            # Nunca vazar coordenadas/distância no move_record enquanto a rodada está aberta
-            record = {"action": "guess", "round": current_idx + 1, "by": player_id}
+            record = {
+                "action": "guess",
+                "round": cur["round_number"],
+                "by": player_id,
+                "guess": guess_text,
+            }
             new_history.append(record)
-            game_status, winner, reason = self.check_status(state=new_state, players=players)
-            return MoveResult(
-                move_record=record,
-                state=new_state,
-                history=new_history,
-                status=game_status,
-                turn_user_id=None,
-                winner_user_id=winner,
-                termination_reason=reason,
-            )
+            return self._finish_move(new_state, new_history, players, record)
+
+        if action == "judge_guess":
+            if phase != "playing":
+                raise AppError(
+                    status_code=400,
+                    code="INVALID_MOVE",
+                    message="Não há chute pendente para avaliar.",
+                )
+            if player_id != setter_id:
+                raise AppError(
+                    status_code=403,
+                    code="NOT_YOUR_TURN",
+                    message="Apenas quem escolheu o lugar pode confirmar ou recusar o chute.",
+                )
+            try:
+                g_idx = int(move_payload["guess_index"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise AppError(
+                    status_code=422,
+                    code="INVALID_MOVE",
+                    message="Informe guess_index válido.",
+                ) from exc
+            if g_idx < 0 or g_idx >= len(cur["guesses"]):
+                raise AppError(
+                    status_code=404,
+                    code="NOT_FOUND",
+                    message="Chute não encontrado.",
+                )
+            if cur["guesses"][g_idx]["status"] != "pending":
+                raise AppError(
+                    status_code=400,
+                    code="INVALID_MOVE",
+                    message="Este chute já foi avaliado.",
+                )
+            correct = bool(move_payload.get("correct"))
+            if correct:
+                cur["guesses"][g_idx]["status"] = "correct"
+                cur["won"] = True
+                new_state["scores"][guesser_id] = int(new_state["scores"].get(guesser_id, 0)) + 1
+                new_state["phase"] = "round_result"
+            else:
+                cur["guesses"][g_idx]["status"] = "wrong"
+                max_guesses = int(new_state.get("max_guesses", MAX_GUESSES_PER_ROUND))
+                if len(cur["guesses"]) >= max_guesses:
+                    cur["won"] = False
+                    new_state["phase"] = "round_result"
+
+            record = {
+                "action": "judge_guess",
+                "round": cur["round_number"],
+                "by": player_id,
+                "guess_index": g_idx,
+                "correct": correct,
+            }
+            new_history.append(record)
+            return self._finish_move(new_state, new_history, players, record)
 
         if action == "next_round":
             if phase != "round_result":
                 raise AppError(
                     status_code=400,
                     code="INVALID_MOVE",
-                    message="Aguarde ambos os palpites antes de avançar.",
+                    message="A rodada atual ainda não terminou.",
                 )
-            new_state = self._clone(state)
+            new_state["history"].append(
+                {
+                    "round_number": cur["round_number"],
+                    "setter_id": cur["setter_id"],
+                    "guesser_id": cur["guesser_id"],
+                    "place": dict(cur["place"]) if cur.get("place") else None,
+                    "won": cur["won"],
+                    "guesses_used": len(cur["guesses"]),
+                    "questions_count": len(cur["questions"]),
+                }
+            )
             if int(new_state["current_round"]) < int(new_state["rounds_total"]):
-                new_state["current_round"] = int(new_state["current_round"]) + 1
-                new_state["phase"] = "guessing"
+                next_round_num = int(new_state["current_round"]) + 1
+                # Revezamento: quem adivinhou agora escolhe!
+                new_setter = guesser_id
+                new_guesser = setter_id
+                new_state["current_round"] = next_round_num
+                new_state["setter_id"] = new_setter
+                new_state["guesser_id"] = new_guesser
+                new_state["phase"] = "picking"
+                new_state["current"] = {
+                    "round_number": next_round_num,
+                    "setter_id": new_setter,
+                    "guesser_id": new_guesser,
+                    "place": None,
+                    "questions": [],
+                    "guesses": [],
+                    "won": None,
+                }
             else:
                 new_state["phase"] = "finished"
+
             record = {
                 "action": "next_round",
                 "round": int(new_state["current_round"]),
                 "by": player_id,
             }
             new_history.append(record)
-            game_status, winner, reason = self.check_status(state=new_state, players=players)
-            return MoveResult(
-                move_record=record,
-                state=new_state,
-                history=new_history,
-                status=game_status,
-                turn_user_id=None,
-                winner_user_id=winner,
-                termination_reason=reason,
-            )
+            return self._finish_move(new_state, new_history, players, record)
 
         raise AppError(
             status_code=422,
             code="INVALID_MOVE",
-            message="Ação inválida. Use 'guess', 'reveal_clue' ou 'next_round'.",
+            message="Ação inválida. Use pick_place, ask, answer, guess, judge_guess ou next_round.",
         )
+
+    def _finish_move(
+        self,
+        new_state: dict[str, Any],
+        new_history: list[Any],
+        players: dict[str, Any],
+        record: dict[str, Any],
+    ) -> MoveResult:
+        game_status, winner, reason = self.check_status(state=new_state, players=players)
+        turn_user_id = self._compute_turn_user_id(new_state)
+        return MoveResult(
+            move_record=record,
+            state=new_state,
+            history=new_history,
+            status=game_status,
+            turn_user_id=turn_user_id,
+            winner_user_id=winner,
+            termination_reason=reason,
+        )
+
+    @staticmethod
+    def _compute_turn_user_id(state: dict[str, Any]) -> str | None:
+        phase = state.get("phase")
+        if phase == "finished":
+            return None
+        if phase == "picking":
+            return str(state["setter_id"])
+        if phase == "round_result":
+            return None
+        cur = state["current"]
+        # Se há chute pendente ou pergunta sem resposta, é a vez de quem escolheu o lugar
+        if any(g["status"] == "pending" for g in cur.get("guesses", [])):
+            return str(state["setter_id"])
+        if any(q.get("answer") is None for q in cur.get("questions", [])):
+            return str(state["setter_id"])
+        return str(state["guesser_id"])
 
     def get_public_state(
         self,
@@ -705,84 +479,41 @@ class GeoGuessEngine(GameEngine):
         viewer_user_id: str | None = None,
     ) -> dict[str, Any]:
         del history, players
-        phase = state.get("phase", "guessing")
-        current_round_num = int(state["current_round"])
-        current_idx = current_round_num - 1
-        cur = state["rounds"][current_idx]
-        loc = cur["location"]
-        partner_a_id = str(state["partner_a_id"])
-        partner_b_id = str(state["partner_b_id"])
-        guesses: dict[str, Any] = cur.get("guesses", {})
+        phase = str(state.get("phase", "picking"))
+        setter_id = str(state["setter_id"])
+        guesser_id = str(state["guesser_id"])
+        cur = state["current"]
+        reveal_place = phase in ("round_result", "finished") or (
+            viewer_user_id is not None and viewer_user_id == setter_id
+        )
 
-        other_id: str | None = None
-        if viewer_user_id == partner_a_id:
-            other_id = partner_b_id
-        elif viewer_user_id == partner_b_id:
-            other_id = partner_a_id
-
-        reveal_current = phase in ("round_result", "finished")
-
-        my_guess = None
-        if viewer_user_id and viewer_user_id in guesses:
-            if reveal_current:
-                my_guess = dict(guesses[viewer_user_id])
-            else:
-                my_guess = {
-                    "lat": guesses[viewer_user_id]["lat"],
-                    "lng": guesses[viewer_user_id]["lng"],
-                }
-
-        current_public: dict[str, Any] = {
-            "round_number": cur["round_number"],
-            "clue_1": loc["clue_1"],
-            "clue_2": loc["clue_2"] if (cur.get("clue_2_revealed") or reveal_current) else None,
-            "clue_2_revealed": bool(cur.get("clue_2_revealed") or reveal_current),
-            "embed_lat": loc["lat"],
-            "embed_lng": loc["lng"],
-            "guessed_user_ids": list(guesses.keys()),
-            "my_guess": my_guess,
-            "partner_guessed": bool(other_id and other_id in guesses),
-            "target": (
-                {
-                    "name": loc["name"],
-                    "city": loc["city"],
-                    "country": loc["country"],
-                    "continent": loc["continent"],
-                    "lat": loc["lat"],
-                    "lng": loc["lng"],
-                }
-                if reveal_current
-                else None
-            ),
-            "guesses": {uid: dict(g) for uid, g in guesses.items()} if reveal_current else {},
-        }
-
-        history_rounds: list[dict[str, Any]] = []
-        for idx, rnd in enumerate(state["rounds"]):
-            if idx < current_idx or (idx == current_idx and reveal_current):
-                rloc = rnd["location"]
-                history_rounds.append(
-                    {
-                        "round_number": rnd["round_number"],
-                        "name": rloc["name"],
-                        "city": rloc["city"],
-                        "country": rloc["country"],
-                        "lat": rloc["lat"],
-                        "lng": rloc["lng"],
-                        "guesses": {uid: dict(g) for uid, g in rnd.get("guesses", {}).items()},
-                    }
-                )
+        place_public = dict(cur["place"]) if (reveal_place and cur.get("place")) else None
+        max_guesses = int(state.get("max_guesses", MAX_GUESSES_PER_ROUND))
+        guesses_list = [dict(g) for g in cur.get("guesses", [])]
 
         return {
-            "mode": "competitive",
+            "mode": "alternating",
             "rounds_total": int(state["rounds_total"]),
-            "current_round": current_round_num,
+            "current_round": int(state["current_round"]),
             "phase": phase,
-            "partner_a_id": partner_a_id,
-            "partner_b_id": partner_b_id,
+            "partner_a_id": str(state["partner_a_id"]),
+            "partner_b_id": str(state["partner_b_id"]),
+            "setter_id": setter_id,
+            "guesser_id": guesser_id,
+            "max_guesses": max_guesses,
+            "guesses_remaining": max(0, max_guesses - len(guesses_list)),
             "scores": dict(state["scores"]),
-            "current": current_public,
-            "history": history_rounds,
+            "current": {
+                "round_number": int(cur["round_number"]),
+                "setter_id": setter_id,
+                "guesser_id": guesser_id,
+                "place": place_public,
+                "place_set": bool(cur.get("place")),
+                "questions": [dict(q) for q in cur.get("questions", [])],
+                "guesses": guesses_list,
+                "won": cur.get("won"),
+            },
+            "history": [dict(h) for h in state.get("history", [])],
         }
 
     def check_status(
@@ -794,7 +525,6 @@ class GeoGuessEngine(GameEngine):
         del players
         if state.get("phase") != "finished":
             return ("active", None, None)
-
         partner_a_id = str(state["partner_a_id"])
         partner_b_id = str(state["partner_b_id"])
         score_a = int(state["scores"].get(partner_a_id, 0))
@@ -807,21 +537,26 @@ class GeoGuessEngine(GameEngine):
 
     @staticmethod
     def _clone(state: dict[str, Any]) -> dict[str, Any]:
+        cur = state["current"]
         return {
-            "mode": state.get("mode", "competitive"),
+            "mode": state.get("mode", "alternating"),
             "rounds_total": int(state["rounds_total"]),
             "current_round": int(state["current_round"]),
             "phase": state["phase"],
             "partner_a_id": state["partner_a_id"],
             "partner_b_id": state["partner_b_id"],
+            "setter_id": state["setter_id"],
+            "guesser_id": state["guesser_id"],
+            "max_guesses": int(state.get("max_guesses", MAX_GUESSES_PER_ROUND)),
             "scores": dict(state["scores"]),
-            "rounds": [
-                {
-                    "round_number": rnd["round_number"],
-                    "location": dict(rnd["location"]),
-                    "clue_2_revealed": bool(rnd.get("clue_2_revealed")),
-                    "guesses": {uid: dict(g) for uid, g in rnd.get("guesses", {}).items()},
-                }
-                for rnd in state["rounds"]
-            ],
+            "current": {
+                "round_number": int(cur["round_number"]),
+                "setter_id": cur["setter_id"],
+                "guesser_id": cur["guesser_id"],
+                "place": dict(cur["place"]) if cur.get("place") else None,
+                "questions": [dict(q) for q in cur.get("questions", [])],
+                "guesses": [dict(g) for g in cur.get("guesses", [])],
+                "won": cur.get("won"),
+            },
+            "history": [dict(h) for h in state.get("history", [])],
         }

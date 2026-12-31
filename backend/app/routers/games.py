@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from typing import Annotated
+import json
+import urllib.parse
+import urllib.request
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 
 from app.dependencies import CurrentUserDep, DbDep, NtfyServiceDep, WsManagerDep
+from app.games.geoguess_engine import RANDOM_PLACES, get_random_place
 from app.schemas.games import (
     GameCreateRequest,
     GameDetailResponse,
@@ -55,6 +59,64 @@ def create_game(
         payload=payload,
         current_user=current_user,
     )
+
+
+@router.get("/games/geoguess/random")
+def geoguess_random_place(_current_user: CurrentUserDep) -> dict[str, Any]:
+    return get_random_place()
+
+
+@router.get("/games/geoguess/search")
+def geoguess_search_places(
+    _current_user: CurrentUserDep,
+    q: Annotated[str, Query(min_length=2, max_length=120)],
+) -> list[dict[str, Any]]:
+    query = q.strip()
+    results: list[dict[str, Any]] = []
+    try:
+        url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
+            {
+                "q": query,
+                "format": "json",
+                "limit": "6",
+                "accept-language": "pt-BR,pt,en",
+            }
+        )
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "VidaEmConjunto/1.0 (self-hosted couple app)"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        for item in raw:
+            display = str(item.get("display_name") or "").strip()
+            short_name = str(item.get("name") or "").strip()
+            if not short_name and display:
+                short_name = display.split(",")[0].strip()
+            if not short_name:
+                continue
+            results.append(
+                {
+                    "name": short_name,
+                    "display_name": display or short_name,
+                    "lat": round(float(item["lat"]), 5),
+                    "lng": round(float(item["lon"]), 5),
+                }
+            )
+    except Exception:
+        # Fallback local se o servidor estiver sem acesso externo
+        ql = query.lower()
+        for loc in RANDOM_PLACES:
+            if ql in loc["name"].lower():
+                results.append(
+                    {
+                        "name": loc["name"],
+                        "display_name": loc["name"],
+                        "lat": loc["lat"],
+                        "lng": loc["lng"],
+                    }
+                )
+    return results[:6]
 
 
 @router.get("/games/{game_id}", response_model=GameDetailResponse)

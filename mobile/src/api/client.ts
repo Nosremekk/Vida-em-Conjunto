@@ -624,6 +624,21 @@ class ApiClient {
     });
   }
 
+  searchGeoGuessPlaces(
+    q: string,
+  ): Promise<{ name: string; display_name: string; lat: number; lng: number }[]> {
+    const query = new URLSearchParams({ q });
+    return this.request<{ name: string; display_name: string; lat: number; lng: number }[]>(
+      `/api/v1/games/geoguess/search?${query.toString()}`,
+    );
+  }
+
+  getRandomGeoGuessPlace(): Promise<{ name: string; lat: number; lng: number }> {
+    return this.request<{ name: string; lat: number; lng: number }>(
+      '/api/v1/games/geoguess/random',
+    );
+  }
+
   // ---- Milestones ----
   listMilestones(): Promise<Milestone[]> {
     return this.request<Milestone[]>('/api/v1/milestones');

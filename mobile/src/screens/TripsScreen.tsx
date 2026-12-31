@@ -941,12 +941,7 @@ export function TripsScreen() {
       }
     >
       <View style={styles.rowBetween}>
-        <View style={styles.titleBlock}>
-          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Viagens</Text>
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 2 }]}>
-            Roteiros, fotos, diário e lugares reunidos por período.
-          </Text>
-        </View>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Viagens</Text>
         <EditorialButton
           label={showForm ? 'Fechar' : 'Nova viagem'}
           variant="secondary"
@@ -1104,7 +1099,6 @@ export function TripsScreen() {
         <EmptyState
           icon={<Compass size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
           title="Nenhuma viagem registrada."
-          subtitle="Adicione o primeiro roteiro para reunir fotos, relatos e lugares do período."
         />
       ) : (
         trips.map((trip) => (

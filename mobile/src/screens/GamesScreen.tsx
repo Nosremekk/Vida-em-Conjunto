@@ -34,6 +34,7 @@ import { StopBoard } from '../components/games/StopBoard';
 import { SudokuBoard } from '../components/games/SudokuBoard';
 import { TermoBoard } from '../components/games/TermoBoard';
 import { TicTacToeBoard } from '../components/games/TicTacToeBoard';
+import { WordSearchBoard } from '../components/games/WordSearchBoard';
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
@@ -51,7 +52,16 @@ const GAME_LABELS: Record<string, string> = {
   crossword: 'Palavras Cruzadas',
   stop: 'Stop',
   drawguess: 'Desenho e Adivinha',
+  wordsearch: 'Caça-Palavras',
 };
+
+type GameCatalogTab = 'words' | 'board' | 'party';
+
+const GAME_CATALOG_TABS: { key: GameCatalogTab; label: string; types: string[] }[] = [
+  { key: 'words', label: 'Palavras', types: ['wordsearch', 'crossword', 'termo', 'hangman', 'stop'] },
+  { key: 'board', label: 'Tabuleiro', types: ['chess', 'checkers', 'tictactoe', 'battleship', 'sudoku'] },
+  { key: 'party', label: 'Desenho e Quiz', types: ['drawguess', 'quiz'] },
+];
 
 const DEFAULT_STOP_CATEGORIES = [
   'Nome',
@@ -74,9 +84,10 @@ const ALLOWED_GAME_TYPES = new Set([
   'crossword',
   'stop',
   'drawguess',
+  'wordsearch',
 ]);
 
-const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword']);
+const COOP_GAME_TYPES = new Set(['sudoku', 'termo', 'crossword', 'wordsearch']);
 
 const STATUS_LABELS: Record<Game['status'], string> = {
   active: 'Em andamento',
@@ -107,6 +118,7 @@ const REASON_LABELS: Record<string, string> = {
   stop_draw: 'Empate',
   drawguess_completed: 'Encerrada',
   drawguess_draw: 'Empate',
+  wordsearch_solved: 'Resolvido',
   draw: 'Empate',
 };
 
@@ -120,6 +132,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [showCwConfig, setShowCwConfig] = useState(false);
   const [cwSize, setCwSize] = useState<5 | 7 | 9>(5);
   const [cwDifficulty, setCwDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
+  const [showWsConfig, setShowWsConfig] = useState(false);
+  const [wsSize, setWsSize] = useState<8 | 10 | 12>(10);
+  const [catalogTab, setCatalogTab] = useState<GameCatalogTab>('words');
   const [showStopConfig, setShowStopConfig] = useState(false);
   const [stopCategories, setStopCategories] = useState<string[]>(DEFAULT_STOP_CATEGORIES);
   const [newStopCat, setNewStopCat] = useState('');
@@ -249,6 +264,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       crossword: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       stop: { total: 0, winsA: 0, winsB: 0, draws: 0 },
       drawguess: { total: 0, winsA: 0, winsB: 0, draws: 0 },
+      wordsearch: { total: 0, winsA: 0, winsB: 0, draws: 0 },
     };
 
     for (const g of games) {
@@ -285,6 +301,13 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const crosswordStreak = useMemo(() => {
     const sample = games.find(
       (g) => g.game_type === 'crossword' && typeof g.state.streak === 'number',
+    );
+    return sample ? Number(sample.state.streak) : 0;
+  }, [games]);
+
+  const wordsearchStreak = useMemo(() => {
+    const sample = games.find(
+      (g) => g.game_type === 'wordsearch' && typeof g.state.streak === 'number',
     );
     return sample ? Number(sample.state.streak) : 0;
   }, [games]);
@@ -363,6 +386,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         mode: 'free',
         size: Number(game.state.size ?? 5),
         difficulty: String(game.state.difficulty ?? 'medio'),
+      };
+    } else if (game.game_type === 'wordsearch') {
+      config = {
+        mode: 'free',
+        size: Number(game.state.size ?? 10),
       };
     }
     await handleCreateGame(game.game_type, config);
@@ -638,6 +666,42 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       );
     }
 
+    if (activeGame.game_type === 'wordsearch') {
+      const wsMode = activeGame.state.mode === 'free' ? 'free' : 'daily';
+      const dailyDate =
+        typeof activeGame.state.daily_date === 'string' ? activeGame.state.daily_date : null;
+      const size = Number(activeGame.state.size ?? 10);
+      const theme = typeof activeGame.state.theme === 'string' ? activeGame.state.theme : '';
+      const grid = (activeGame.state.grid as string[][] | undefined) ?? [];
+      const words = (activeGame.state.words as string[] | undefined) ?? [];
+      const found =
+        (activeGame.state.found as Record<string, { by: string; cells: number[][] }> | undefined) ??
+        {};
+      const hintCells = (activeGame.state.hint_cells as number[][] | undefined) ?? [];
+      const hintsUsed = Number(activeGame.state.hints_used ?? 0);
+      const maxHints = Number(activeGame.state.max_hints ?? 3);
+
+      return (
+        <WordSearchBoard
+          mode={wsMode}
+          dailyDate={dailyDate}
+          size={size}
+          theme={theme}
+          grid={grid}
+          words={words}
+          found={found}
+          hintCells={hintCells}
+          hintsUsed={hintsUsed}
+          maxHints={maxHints}
+          partnerAId={partnerA?.id}
+          partnerBId={partnerB?.id}
+          canMove={activeGame.status === 'active'}
+          onSelectWord={(start, end) => void handleSubmitMove({ action: 'select', start, end })}
+          onHint={() => void handleSubmitMove({ action: 'hint' })}
+        />
+      );
+    }
+
     if (activeGame.game_type === 'crossword') {
       const cwMode = activeGame.state.mode === 'free' ? 'free' : 'daily';
       const dailyDate =
@@ -704,6 +768,13 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         return `Diário · ${formatDateBr(g.state.daily_date).slice(0, 5)}`;
       }
       return 'Livre';
+    }
+    if (g.game_type === 'wordsearch') {
+      if (g.state.mode === 'daily' && typeof g.state.daily_date === 'string') {
+        return `Diário · ${formatDateBr(g.state.daily_date).slice(0, 5)}`;
+      }
+      const sz = Number(g.state.size ?? 10);
+      return `Livre · ${sz}×${sz}`;
     }
     return null;
   };
@@ -786,7 +857,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
             <View style={{ marginTop: SPACING.md, alignItems: 'flex-start' }}>
               <EditorialButton
                 label={
-                  (activeGame.game_type === 'termo' || activeGame.game_type === 'crossword') &&
+                  (activeGame.game_type === 'termo' ||
+                    activeGame.game_type === 'crossword' ||
+                    activeGame.game_type === 'wordsearch') &&
                   activeGame.state.mode === 'daily'
                     ? 'Jogar modo livre'
                     : 'Revanche'
@@ -813,6 +886,24 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         </Text>
         <View style={styles.dailyRow}>
           <Pressable
+            onPress={() => void handleCreateGame('wordsearch', { mode: 'daily' })}
+            style={({ pressed }) => [
+              styles.dailyCard,
+              {
+                borderColor: colors.accent,
+                backgroundColor: pressed ? colors.accentSoft : colors.surface,
+              },
+            ]}
+          >
+            <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>
+              Caça-Palavras
+            </Text>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, marginTop: 4 }]}>
+              SEQUÊNCIA {wordsearchStreak}D
+            </Text>
+          </Pressable>
+
+          <Pressable
             onPress={() => void handleCreateGame('crossword', { mode: 'daily' })}
             style={({ pressed }) => [
               styles.dailyCard,
@@ -823,7 +914,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
             ]}
           >
             <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>
-              Cruzadas do Dia
+              Cruzadas
             </Text>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, marginTop: 4 }]}>
               SEQUÊNCIA {crosswordStreak}D
@@ -840,7 +931,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               },
             ]}
           >
-            <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>Termo do Dia</Text>
+            <Text style={[TYPOGRAPHY.heading, { color: colors.textPrimary }]}>Termo</Text>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent, marginTop: 4 }]}>
               SEQUÊNCIA {termoStreak}D
             </Text>
@@ -884,7 +975,9 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                           tone={
                             isMyTurn ||
                             (g.state.mode === 'daily' &&
-                              (g.game_type === 'termo' || g.game_type === 'crossword'))
+                              (g.game_type === 'termo' ||
+                                g.game_type === 'crossword' ||
+                                g.game_type === 'wordsearch'))
                               ? 'accent'
                               : 'neutral'
                           }
@@ -902,70 +995,155 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         </View>
       ) : null}
 
-      {/* 3. Iniciar nova partida */}
+      {/* 3. Iniciar nova partida (organizado por categoria) */}
       <EditorialCard style={{ marginBottom: SPACING.lg }}>
-        <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: SPACING.sm }]}>
-          INICIAR NOVA PARTIDA
-        </Text>
-        <View style={styles.newGameGrid}>
-          {gameTypes.map((gt) =>
-            gt.game_type === 'termo' ? (
-              <EditorialButton
-                key="termo-free"
-                label="Termo Livre"
-                variant="secondary"
-                style={styles.newGameBtn}
-                icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-                onPress={() => void handleCreateGame('termo', { mode: 'free' })}
-              />
-            ) : gt.game_type === 'crossword' ? (
-              <EditorialButton
-                key="crossword-free"
-                label="Cruzadas Livre"
-                variant={showCwConfig ? 'primary' : 'secondary'}
-                style={styles.newGameBtn}
-                icon={
-                  <Plus
-                    size={15}
-                    color={showCwConfig ? colors.onAccent : colors.textPrimary}
-                    strokeWidth={ICON_STROKE_WIDTH}
-                  />
-                }
-                onPress={() => {
-                  setShowStopConfig(false);
-                  setShowCwConfig((v) => !v);
-                }}
-              />
-            ) : gt.game_type === 'stop' ? (
-              <EditorialButton
-                key="stop"
-                label="Stop"
-                variant={showStopConfig ? 'primary' : 'secondary'}
-                style={styles.newGameBtn}
-                icon={
-                  <Plus
-                    size={15}
-                    color={showStopConfig ? colors.onAccent : colors.textPrimary}
-                    strokeWidth={ICON_STROKE_WIDTH}
-                  />
-                }
-                onPress={() => {
-                  setShowCwConfig(false);
-                  setShowStopConfig((v) => !v);
-                }}
-              />
-            ) : (
-              <EditorialButton
-                key={gt.game_type}
-                label={gt.display_name}
-                variant="secondary"
-                style={styles.newGameBtn}
-                icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
-                onPress={() => void handleCreateGame(gt.game_type)}
-              />
-            ),
-          )}
+        <View style={[styles.rowBetween, { marginBottom: SPACING.md }]}>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+            INICIAR NOVA PARTIDA
+          </Text>
+          <View style={[styles.row, { gap: 6 }]}>
+            {GAME_CATALOG_TABS.map((t) => {
+              const active = catalogTab === t.key;
+              return (
+                <Pressable
+                  key={t.key}
+                  onPress={() => {
+                    setCatalogTab(t.key);
+                    setShowCwConfig(false);
+                    setShowStopConfig(false);
+                    setShowWsConfig(false);
+                  }}
+                  style={[
+                    styles.catalogTab,
+                    {
+                      borderColor: active ? colors.accent : colors.border,
+                      backgroundColor: active ? colors.accentSoft : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                    {t.label.toUpperCase()}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
+        <View style={styles.newGameGrid}>
+          {gameTypes
+            .filter((gt) =>
+              (GAME_CATALOG_TABS.find((t) => t.key === catalogTab)?.types ?? []).includes(
+                gt.game_type,
+              ),
+            )
+            .map((gt) =>
+              gt.game_type === 'termo' ? (
+                <EditorialButton
+                  key="termo-free"
+                  label="Termo Livre"
+                  variant="secondary"
+                  style={styles.newGameBtn}
+                  icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() => void handleCreateGame('termo', { mode: 'free' })}
+                />
+              ) : gt.game_type === 'wordsearch' ? (
+                <EditorialButton
+                  key="wordsearch-free"
+                  label="Caça-Palavras Livre"
+                  variant={showWsConfig ? 'primary' : 'secondary'}
+                  style={styles.newGameBtn}
+                  icon={
+                    <Plus
+                      size={15}
+                      color={showWsConfig ? colors.onAccent : colors.textPrimary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                  }
+                  onPress={() => {
+                    setShowCwConfig(false);
+                    setShowStopConfig(false);
+                    setShowWsConfig((v) => !v);
+                  }}
+                />
+              ) : gt.game_type === 'crossword' ? (
+                <EditorialButton
+                  key="crossword-free"
+                  label="Cruzadas Livre"
+                  variant={showCwConfig ? 'primary' : 'secondary'}
+                  style={styles.newGameBtn}
+                  icon={
+                    <Plus
+                      size={15}
+                      color={showCwConfig ? colors.onAccent : colors.textPrimary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                  }
+                  onPress={() => {
+                    setShowWsConfig(false);
+                    setShowStopConfig(false);
+                    setShowCwConfig((v) => !v);
+                  }}
+                />
+              ) : gt.game_type === 'stop' ? (
+                <EditorialButton
+                  key="stop"
+                  label="Stop"
+                  variant={showStopConfig ? 'primary' : 'secondary'}
+                  style={styles.newGameBtn}
+                  icon={
+                    <Plus
+                      size={15}
+                      color={showStopConfig ? colors.onAccent : colors.textPrimary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                  }
+                  onPress={() => {
+                    setShowWsConfig(false);
+                    setShowCwConfig(false);
+                    setShowStopConfig((v) => !v);
+                  }}
+                />
+              ) : (
+                <EditorialButton
+                  key={gt.game_type}
+                  label={gt.display_name}
+                  variant="secondary"
+                  style={styles.newGameBtn}
+                  icon={<Plus size={15} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />}
+                  onPress={() => void handleCreateGame(gt.game_type)}
+                />
+              ),
+            )}
+        </View>
+
+        {showWsConfig ? (
+          <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
+            {([8, 10, 12] as const).map((sz) => (
+              <Pressable
+                key={sz}
+                onPress={() => setWsSize(sz)}
+                style={[
+                  styles.miniPill,
+                  {
+                    borderColor: wsSize === sz ? colors.accent : colors.border,
+                    backgroundColor: wsSize === sz ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary }]}>
+                  {sz}×{sz}
+                </Text>
+              </Pressable>
+            ))}
+            <EditorialButton
+              label="Iniciar"
+              onPress={() => {
+                setShowWsConfig(false);
+                void handleCreateGame('wordsearch', { mode: 'free', size: wsSize });
+              }}
+            />
+          </View>
+        ) : null}
 
         {showCwConfig ? (
           <View style={[styles.cwConfigRow, { borderTopColor: colors.border }]}>
@@ -1200,6 +1378,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
               'battleship',
               'hangman',
               'crossword',
+              'wordsearch',
+              'stop',
               'drawguess',
             ] as const
           ).map((typeKey) => {
@@ -1217,9 +1397,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
                     ? `${b.total} encerrada${b.total === 1 ? '' : 's'} · sequência ${termoStreak}d`
                     : typeKey === 'crossword'
                       ? `${b.total} encerrada${b.total === 1 ? '' : 's'} · sequência ${crosswordStreak}d`
-                      : COOP_GAME_TYPES.has(typeKey)
-                        ? `${b.total} encerrada${b.total === 1 ? '' : 's'}`
-                        : `${b.winsA} – ${b.draws} – ${b.winsB}`}
+                      : typeKey === 'wordsearch'
+                        ? `${b.total} encerrada${b.total === 1 ? '' : 's'} · sequência ${wordsearchStreak}d`
+                        : COOP_GAME_TYPES.has(typeKey)
+                          ? `${b.total} encerrada${b.total === 1 ? '' : 's'}`
+                          : `${b.winsA} – ${b.draws} – ${b.winsB}`}
                 </Text>
               </View>
             );
@@ -1365,6 +1547,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.badge,
     paddingHorizontal: 7,
     paddingVertical: 3,
+  },
+  catalogTab: {
+    height: 30,
+    borderWidth: 1,
+    borderRadius: RADII.control,
+    paddingHorizontal: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   dailyRow: {
     flexDirection: 'row',

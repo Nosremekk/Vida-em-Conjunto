@@ -9,6 +9,7 @@ from app.errors import AppError
 from app.games import GAME_ENGINES, get_engine, list_engines
 from app.games.crossword_engine import compute_crossword_streak, crossword_today_sp
 from app.games.termo_engine import compute_daily_streak, termo_today_sp
+from app.games.wordsearch_engine import compute_wordsearch_streak, wordsearch_today_sp
 from app.repositories import games as games_repo
 from app.repositories import users as users_repo
 from app.schemas.games import (
@@ -43,11 +44,17 @@ def _get_crossword_streak(conn: sqlite3.Connection) -> int:
     return compute_crossword_streak(solved_dates)
 
 
+def _get_wordsearch_streak(conn: sqlite3.Connection) -> int:
+    solved_dates = games_repo.list_wordsearch_daily_solved_dates(conn)
+    return compute_wordsearch_streak(solved_dates)
+
+
 def _to_game_response(
     row: dict[str, Any],
     viewer_user_id: str | None = None,
     termo_streak: int | None = None,
     crossword_streak: int | None = None,
+    wordsearch_streak: int | None = None,
 ) -> GameResponse:
     engine = get_engine(row["game_type"])
     players = json.loads(row["players_json"] or "{}")
@@ -63,6 +70,8 @@ def _to_game_response(
         public_state["streak"] = termo_streak
     if row["game_type"] == "crossword" and crossword_streak is not None:
         public_state["streak"] = crossword_streak
+    if row["game_type"] == "wordsearch" and wordsearch_streak is not None:
+        public_state["streak"] = wordsearch_streak
 
     return GameResponse(
         id=row["id"],
@@ -119,6 +128,11 @@ def list_games(
         if any(r["game_type"] == "crossword" for r in visible_rows)
         else None
     )
+    wordsearch_streak = (
+        _get_wordsearch_streak(conn)
+        if any(r["game_type"] == "wordsearch" for r in visible_rows)
+        else None
+    )
     return PaginatedGamesResponse(
         items=[
             _to_game_response(
@@ -126,6 +140,7 @@ def list_games(
                 viewer_user_id=viewer_user_id,
                 termo_streak=termo_streak,
                 crossword_streak=crossword_streak,
+                wordsearch_streak=wordsearch_streak,
             )
             for r in visible_rows
         ],
@@ -185,6 +200,23 @@ def create_game(
                     crossword_streak=_get_crossword_streak(conn),
                 )
 
+    if engine.game_type == "wordsearch":
+        ws_mode = str(payload.config.get("mode", "daily")).lower()
+        if ws_mode != "free":
+            raw_date = payload.config.get("daily_date")
+            daily_date = (
+                str(raw_date).strip()
+                if isinstance(raw_date, str) and raw_date.strip()
+                else wordsearch_today_sp()
+            )
+            existing = games_repo.find_wordsearch_daily_by_date(conn, daily_date)
+            if existing is not None:
+                return _to_game_response(
+                    existing,
+                    viewer_user_id=current_user["id"],
+                    wordsearch_streak=_get_wordsearch_streak(conn),
+                )
+
     initial = engine.create_initial_state(
         creator_id=current_user["id"],
         opponent_id=partner["id"],
@@ -201,11 +233,13 @@ def create_game(
     )
     termo_streak = _get_termo_streak(conn) if engine.game_type == "termo" else None
     cw_streak = _get_crossword_streak(conn) if engine.game_type == "crossword" else None
+    ws_streak = _get_wordsearch_streak(conn) if engine.game_type == "wordsearch" else None
     return _to_game_response(
         row,
         viewer_user_id=current_user["id"],
         termo_streak=termo_streak,
         crossword_streak=cw_streak,
+        wordsearch_streak=ws_streak,
     )
 
 
@@ -220,11 +254,13 @@ def get_game_detail(
     moves = games_repo.list_moves(conn, game_id)
     termo_streak = _get_termo_streak(conn) if row["game_type"] == "termo" else None
     cw_streak = _get_crossword_streak(conn) if row["game_type"] == "crossword" else None
+    ws_streak = _get_wordsearch_streak(conn) if row["game_type"] == "wordsearch" else None
     base = _to_game_response(
         row,
         viewer_user_id=viewer_user_id,
         termo_streak=termo_streak,
         crossword_streak=cw_streak,
+        wordsearch_streak=ws_streak,
     )
     return GameDetailResponse(
         **base.model_dump(),

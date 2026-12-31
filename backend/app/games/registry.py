@@ -13,6 +13,7 @@ from app.games.stop_engine import StopEngine
 from app.games.sudoku_engine import SudokuEngine
 from app.games.termo_engine import TermoEngine
 from app.games.tictactoe_engine import TicTacToeEngine
+from app.games.wordsearch_engine import WordSearchEngine
 
 GAME_ENGINES: dict[str, GameEngine] = {}
 
@@ -49,3 +50,4 @@ register_engine(HangmanEngine())
 register_engine(CrosswordEngine())
 register_engine(StopEngine())
 register_engine(DrawGuessEngine())
+register_engine(WordSearchEngine())

@@ -275,11 +275,9 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   };
 
   const partnerAName =
-    (currentUser.role === 'partner_a' ? currentUser.display_name : partner?.display_name) ??
-    'Parceiro A';
+    (currentUser.role === 'partner_a' ? currentUser.display_name : partner?.display_name) ?? '';
   const partnerBName =
-    (currentUser.role === 'partner_b' ? currentUser.display_name : partner?.display_name) ??
-    'Parceiro B';
+    (currentUser.role === 'partner_b' ? currentUser.display_name : partner?.display_name) ?? '';
 
   return (
     <ScrollView

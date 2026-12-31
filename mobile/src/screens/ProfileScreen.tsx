@@ -197,8 +197,7 @@ export function ProfileScreen({
               {currentUser.display_name}
             </Text>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary, marginTop: 2 }]}>
-              @{currentUser.username} ·{' '}
-              {currentUser.role === 'partner_a' ? 'PARCEIRO A' : 'PARCEIRO B'}
+              @{currentUser.username}
             </Text>
             <Pressable
               onPress={() => void handlePickAvatar()}

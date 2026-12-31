@@ -29,7 +29,15 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
-import { formatRating } from '../utils/format';
+import { formatDateBr, formatRating, parseBrDateToIso } from '../utils/format';
+
+function todayLocalIso(): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 interface PickedPhoto {
   uri: string;
@@ -49,6 +57,7 @@ const CATEGORY_LABELS: Record<PlaceCategory, string> = {
 export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   const { colors } = useTheme();
   const [places, setPlaces] = useState<Place[]>([]);
+  const [partner, setPartner] = useState<UserPublic | null>(null);
   const [filterStatus, setFilterStatus] = useState<PlaceStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -57,6 +66,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [category, setCategory] = useState<PlaceCategory>('restaurante');
   const [locationText, setLocationText] = useState('');
   const [status, setStatus] = useState<PlaceStatus>('quero_ir');
+  const [visitDateBr, setVisitDateBr] = useState('');
   const [pickedPhoto, setPickedPhoto] = useState<PickedPhoto | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -73,11 +83,15 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
   const loadPlaces = useCallback(async () => {
     const cacheKey = `places_${filterStatus}`;
     try {
-      const list = await api.listPlaces({
-        status: filterStatus === 'all' ? undefined : filterStatus,
-        q: searchQuery.trim() || undefined,
-      });
+      const [list, meRes] = await Promise.all([
+        api.listPlaces({
+          status: filterStatus === 'all' ? undefined : filterStatus,
+          q: searchQuery.trim() || undefined,
+        }),
+        api.getMe().catch(() => null),
+      ]);
       setPlaces(list);
+      if (meRes) setPartner(meRes.partner);
       setOfflineMode(false);
       setError(null);
       if (!searchQuery.trim()) {
@@ -165,13 +179,25 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
         }
         photoUploadId = up.id;
       }
+      let resolvedDate: string | null = null;
+      if (visitDateBr.trim()) {
+        const parsedDate = parseBrDateToIso(visitDateBr);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(parsedDate)) {
+          setError('Data inválida. Use o formato DD/MM/AAAA.');
+          return;
+        }
+        resolvedDate = parsedDate;
+      } else if (status === 'fomos') {
+        resolvedDate = todayLocalIso();
+      }
+
       if (editingPlaceId) {
         await api.updatePlace(editingPlaceId, {
           name: name.trim(),
           category,
           location_text: locationText.trim() || null,
           status,
-          visit_date: status === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+          visit_date: resolvedDate,
           ...(photoUploadId ? { photo_upload_id: photoUploadId } : {}),
         });
         setStatusMsg('Lugar atualizado.');
@@ -181,13 +207,14 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
           category,
           location_text: locationText.trim() || null,
           status,
-          visit_date: status === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+          visit_date: resolvedDate,
           photo_upload_id: photoUploadId,
         });
         setStatusMsg('Lugar adicionado ao caderno.');
       }
       setName('');
       setLocationText('');
+      setVisitDateBr('');
       setPickedPhoto(null);
       setEditingPlaceId(null);
       setShowForm(false);
@@ -204,7 +231,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
     try {
       await api.updatePlace(place.id, {
         status: next,
-        visit_date: next === 'fomos' ? new Date().toISOString().slice(0, 10) : null,
+        visit_date: next === 'fomos' ? place.visit_date || todayLocalIso() : null,
       });
       await loadPlaces();
     } catch (err) {
@@ -247,9 +274,16 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
     setCategory(place.category);
     setLocationText(place.location_text ?? '');
     setStatus(place.status);
+    setVisitDateBr(place.visit_date ? formatDateBr(place.visit_date) : '');
     setPickedPhoto(null);
     setShowForm(true);
   };
+
+  const partnerAName =
+    (currentUser.role === 'partner_a' ? currentUser.display_name : partner?.display_name) ?? 'Você';
+  const partnerBName =
+    (currentUser.role === 'partner_b' ? currentUser.display_name : partner?.display_name) ??
+    'Parceiro';
 
   return (
     <ScrollView
@@ -278,6 +312,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
               setEditingPlaceId(null);
               setName('');
               setLocationText('');
+              setVisitDateBr('');
               setPickedPhoto(null);
             }
             setShowForm((v) => !v);
@@ -303,6 +338,13 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
             label="Bairro / Cidade (opcional)"
             value={locationText}
             onChangeText={setLocationText}
+            placeholder=""
+          />
+          <EditorialInput
+            label="Data da visita (DD/MM/AAAA, opcional)"
+            value={visitDateBr}
+            onChangeText={setVisitDateBr}
+            mono
             placeholder=""
           />
           <View style={[styles.row, { gap: SPACING.xs, marginBottom: SPACING.md }]}>
@@ -417,7 +459,7 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
               <View style={[styles.row, { gap: SPACING.sm }]}>
                 {p.visit_date ? (
                   <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-                    {p.visit_date}
+                    {formatDateBr(p.visit_date)}
                   </Text>
                 ) : null}
                 <Pressable onPress={() => startEditPlace(p)} accessibilityLabel="Editar lugar">
@@ -443,25 +485,25 @@ export function PlacesScreen({ currentUser }: { currentUser: UserPublic }) {
             ) : null}
 
             <View style={[styles.scoresRow, { borderColor: colors.border }]}>
-              <Text style={[TYPOGRAPHY.mono, { color: colors.partnerA }]}>
-                A {formatRating(p.rating_a)}
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerA }]}>
+                {partnerAName.toUpperCase()} {formatRating(p.rating_a)}
               </Text>
-              <Text style={[TYPOGRAPHY.mono, { color: colors.partnerB }]}>
-                B {formatRating(p.rating_b)}
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerB }]}>
+                {partnerBName.toUpperCase()} {formatRating(p.rating_b)}
               </Text>
-              <Text style={[TYPOGRAPHY.mono, { color: colors.textPrimary }]}>
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textPrimary, fontWeight: '600' }]}>
                 MÉDIA {formatRating(p.rating_avg)}
               </Text>
             </View>
 
             {p.notes_a ? (
               <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 6 }]}>
-                A: {p.notes_a}
+                {partnerAName}: {p.notes_a}
               </Text>
             ) : null}
             {p.notes_b ? (
               <Text style={[TYPOGRAPHY.bodyEditorial, { color: colors.textPrimary, marginTop: 4 }]}>
-                B: {p.notes_b}
+                {partnerBName}: {p.notes_b}
               </Text>
             ) : null}
 

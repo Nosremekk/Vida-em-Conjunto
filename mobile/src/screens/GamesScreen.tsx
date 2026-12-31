@@ -614,8 +614,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           myUserId={currentUser.id}
           partnerAId={partnerA?.id}
           partnerBId={partnerB?.id}
-          partnerAName={partnerA?.display_name ?? 'Parceiro A'}
-          partnerBName={partnerB?.display_name ?? 'Parceiro B'}
+          partnerAName={partnerA?.display_name ?? ''}
+          partnerBName={partnerB?.display_name ?? ''}
           isActive={activeGame.status === 'active'}
           onSubmitMove={(move) => void handleSubmitMove(move)}
         />
@@ -630,8 +630,8 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           myUserId={currentUser.id}
           partnerAId={partnerA?.id}
           partnerBId={partnerB?.id}
-          partnerAName={partnerA?.display_name ?? 'Parceiro A'}
-          partnerBName={partnerB?.display_name ?? 'Parceiro B'}
+          partnerAName={partnerA?.display_name ?? ''}
+          partnerBName={partnerB?.display_name ?? ''}
           isActive={activeGame.status === 'active'}
           onSubmitMove={(move) => void handleSubmitMove(move)}
         />
@@ -1162,7 +1162,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
         <View style={[styles.scoreboardRow, { borderColor: colors.border }]}>
           <View style={styles.scoreBlock}>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerA }]}>
-              {(partnerA?.display_name ?? 'PARCEIRO A').toUpperCase()}
+              {(partnerA?.display_name ?? '—').toUpperCase()}
             </Text>
             <Text style={[TYPOGRAPHY.title, { color: colors.partnerA, marginTop: 2 }]}>
               {stats.winsA}
@@ -1176,7 +1176,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           </View>
           <View style={styles.scoreBlock}>
             <Text style={[TYPOGRAPHY.monoSmall, { color: colors.partnerB }]}>
-              {(partnerB?.display_name ?? 'PARCEIRO B').toUpperCase()}
+              {(partnerB?.display_name ?? '—').toUpperCase()}
             </Text>
             <Text style={[TYPOGRAPHY.title, { color: colors.partnerB, marginTop: 2 }]}>
               {stats.winsB}

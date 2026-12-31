@@ -122,14 +122,12 @@ export function WishlistScreen({ currentUser }: { currentUser: UserPublic }) {
 
   const partnerAName = useMemo(
     () =>
-      (currentUser.role === 'partner_a' ? currentUser.display_name : partner?.display_name) ??
-      'Parceiro A',
+      (currentUser.role === 'partner_a' ? currentUser.display_name : partner?.display_name) ?? 'Você',
     [currentUser, partner],
   );
   const partnerBName = useMemo(
     () =>
-      (currentUser.role === 'partner_b' ? currentUser.display_name : partner?.display_name) ??
-      'Parceiro B',
+      (currentUser.role === 'partner_b' ? currentUser.display_name : partner?.display_name) ?? 'Parceiro',
     [currentUser, partner],
   );
 

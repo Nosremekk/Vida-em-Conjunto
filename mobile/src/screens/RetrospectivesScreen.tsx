@@ -41,6 +41,8 @@ export function RetrospectivesScreen() {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [report, setReport] = useState<RetrospectiveResponse | null>(null);
+  const [partnerAName, setPartnerAName] = useState('');
+  const [partnerBName, setPartnerBName] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingArchive, setExportingArchive] = useState(false);
@@ -53,12 +55,21 @@ export function RetrospectivesScreen() {
     }
     setError(null);
     try {
-      const data = await api.getRetrospective({
-        period,
-        start: period === 'custom' ? customStart.trim() : undefined,
-        end: period === 'custom' ? customEnd.trim() : undefined,
-      });
+      const [data, meRes] = await Promise.all([
+        api.getRetrospective({
+          period,
+          start: period === 'custom' ? customStart.trim() : undefined,
+          end: period === 'custom' ? customEnd.trim() : undefined,
+        }),
+        api.getMe().catch(() => null),
+      ]);
       setReport(data);
+      if (meRes) {
+        const a = meRes.user.role === 'partner_a' ? meRes.user : meRes.partner;
+        const b = meRes.user.role === 'partner_b' ? meRes.user : meRes.partner;
+        setPartnerAName(a?.display_name ?? '');
+        setPartnerBName(b?.display_name ?? '');
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao gerar retrospectiva.');
     }
@@ -414,7 +425,8 @@ export function RetrospectivesScreen() {
                       {item.title}
                     </Text>
                     <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
-                      A {formatRating(item.rating_a)} · B {formatRating(item.rating_b)}
+                      {(partnerAName || '—').toUpperCase()} {formatRating(item.rating_a)} ·{' '}
+                      {(partnerBName || '—').toUpperCase()} {formatRating(item.rating_b)}
                     </Text>
                   </View>
                   <Text style={[TYPOGRAPHY.mono, { color: colors.textPrimary }]}>

@@ -340,6 +340,23 @@ async def pin_post_to_widget(
     return widget
 
 
+@router.delete(
+    "/widget/pin",
+    response_model=WidgetLatestResponse,
+)
+async def unpin_widget(
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+    ws_manager: WsManagerDep,
+) -> WidgetLatestResponse:
+    widget = posts_service.unpin_widget(conn)
+    await ws_manager.broadcast(
+        event="widget.updated",
+        payload={"slot": "latest_any", "post_id": None, "updated_at": None},
+    )
+    return widget
+
+
 @router.post(
     "/posts/{post_id}/comments",
     response_model=PostCommentResponse,

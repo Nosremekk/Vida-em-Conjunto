@@ -338,3 +338,25 @@ def test_reset_games_scoreboard(client: TestClient, headers_a: dict[str, str]) -
     assert r2.status_code == 200
     assert r2.json()["deleted"] == 1
     assert client.get("/api/v1/games", headers=headers_a).json()["items"] == []
+
+
+def test_widget_pin_and_unpin_toggle(client: TestClient, headers_a: dict[str, str]) -> None:
+    post_res = client.post(
+        "/api/v1/posts",
+        headers=headers_a,
+        json={"kind": "note", "body": "Lembrete no widget", "send_to_widget": False},
+    )
+    assert post_res.status_code == 201
+    post_id = post_res.json()["id"]
+
+    pin_res = client.post(f"/api/v1/posts/{post_id}/pin-widget", headers=headers_a)
+    assert pin_res.status_code == 200
+    assert pin_res.json()["post"]["id"] == post_id
+
+    unpin_res = client.delete("/api/v1/widget/pin", headers=headers_a)
+    assert unpin_res.status_code == 200
+    assert unpin_res.json()["post"] is None
+
+    latest = client.get("/api/v1/widget/latest", headers=headers_a)
+    assert latest.status_code == 200
+    assert latest.json()["post"] is None

@@ -1,3 +1,7 @@
 export function registerWidgets(): void {
-  // No-op na Web e iOS (preparado para futura extensão WidgetKit).
+  // No-op em plataformas sem suporte a widgets nativos Android (Web/iOS)
+}
+
+export async function refreshAndroidWidgets(): Promise<void> {
+  // No-op fora do Android
 }

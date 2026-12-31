@@ -771,6 +771,12 @@ class ApiClient {
     });
   }
 
+  unpinWidget(): Promise<WidgetLatestResponse> {
+    return this.request<WidgetLatestResponse>('/api/v1/widget/pin', {
+      method: 'DELETE',
+    });
+  }
+
   // ---- Tags & Global Search ----
   listTags(): Promise<TagSummary[]> {
     return this.request<TagSummary[]>('/api/v1/tags');

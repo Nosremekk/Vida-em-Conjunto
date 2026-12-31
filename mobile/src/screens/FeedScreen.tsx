@@ -108,6 +108,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateTime } from '../utils/format';
+import { refreshAndroidWidgets } from '../widgets/registerWidgets';
 
 export function FeedScreen({
   currentUser,
@@ -455,11 +456,39 @@ export function FeedScreen({
   const handlePinToWidget = async (post: Post) => {
     setError(null);
     try {
+      if (widgetLatest?.post?.id === post.id) {
+        const widgetRes = await api.unpinWidget();
+        setWidgetLatest(widgetRes);
+        setPosts((prev) =>
+          prev.map((p) => (p.id === post.id ? { ...p, send_to_widget: false } : p)),
+        );
+        void refreshAndroidWidgets();
+        showStatus('Removido do widget da tela inicial.');
+        return;
+      }
       const widgetRes = await api.pinPostToWidget(post.id);
       setWidgetLatest(widgetRes);
+      void refreshAndroidWidgets();
       showStatus('Enviado para o widget da tela inicial.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Erro ao enviar para o widget.');
+      setError(err instanceof ApiError ? err.message : 'Erro ao atualizar o widget.');
+    }
+  };
+
+  const handleUnpinCurrentWidget = async () => {
+    if (!widgetLatest?.post) return;
+    const pinnedId = widgetLatest.post.id;
+    setError(null);
+    try {
+      const widgetRes = await api.unpinWidget();
+      setWidgetLatest(widgetRes);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === pinnedId ? { ...p, send_to_widget: false } : p)),
+      );
+      void refreshAndroidWidgets();
+      showStatus('Removido do widget da tela inicial.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao remover do widget.');
     }
   };
 
@@ -596,9 +625,18 @@ export function FeedScreen({
         <EditorialCard style={{ marginBottom: SPACING.lg }}>
           <View style={styles.rowBetween}>
             <TagBadge label="Em destaque no widget" tone="accent" />
-            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-              {formatDateTime(widgetLatest.updated_at)}
-            </Text>
+            <View style={[styles.row, { gap: SPACING.sm }]}>
+              <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+                {formatDateTime(widgetLatest.updated_at)}
+              </Text>
+              <Pressable
+                onPress={() => void handleUnpinCurrentWidget()}
+                hitSlop={8}
+                accessibilityLabel="Retirar do widget"
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.accent }]}>RETIRAR</Text>
+              </Pressable>
+            </View>
           </View>
           <View
             style={[
@@ -966,7 +1004,11 @@ export function FeedScreen({
                   <Pressable
                     onPress={() => void handlePinToWidget(post)}
                     hitSlop={8}
-                    accessibilityLabel="Lembrar no widget"
+                    accessibilityLabel={
+                      widgetLatest?.post?.id === post.id
+                        ? 'Retirar do widget'
+                        : 'Lembrar no widget'
+                    }
                     style={[styles.row, { gap: 4 }]}
                   >
                     <Pin
@@ -989,7 +1031,9 @@ export function FeedScreen({
                         },
                       ]}
                     >
-                      Lembrar no widget
+                      {widgetLatest?.post?.id === post.id
+                        ? 'Retirar do widget'
+                        : 'Lembrar no widget'}
                     </Text>
                   </Pressable>
                   <Pressable

@@ -330,6 +330,15 @@ def pin_post_to_widget(
     return get_widget_latest(conn, slot="latest_any")
 
 
+def unpin_widget(conn: sqlite3.Connection) -> WidgetLatestResponse:
+    conn.execute(
+        "UPDATE posts SET send_to_widget = 0 WHERE id IN (SELECT post_id FROM widget_state)"
+    )
+    conn.execute("DELETE FROM widget_state")
+    conn.commit()
+    return WidgetLatestResponse(slot="latest_any", post=None, updated_at=None)
+
+
 def delete_post(
     conn: sqlite3.Connection,
     *,

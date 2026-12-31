@@ -15,7 +15,6 @@ export function MilestonesWidget({ data }: { data: MilestoneWidgetViewModel }) {
         borderRadius: 6,
         padding: 14,
         flexDirection: 'column',
-        justifyContent: 'space-between',
       }}
       clickAction="OPEN_APP"
     >

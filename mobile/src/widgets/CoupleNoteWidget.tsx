@@ -19,7 +19,6 @@ export function CoupleNoteWidget({ data }: { data: WidgetViewModel }) {
         borderRadius: 6,
         padding: 14,
         flexDirection: 'column',
-        justifyContent: 'space-between',
       }}
       clickAction="OPEN_APP"
     >
@@ -65,7 +64,6 @@ export function CoupleNoteWidget({ data }: { data: WidgetViewModel }) {
         </FlexWidget>
 
         <FlexWidget
-          clickAction="REFRESH_WIDGET"
           style={{
             borderWidth: 1,
             borderColor: '#E2DBD0',

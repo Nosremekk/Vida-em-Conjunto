@@ -18,6 +18,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, MAX_CONTENT_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
 import { getCached, isNetworkFailure, setCached } from '../utils/cache';
 import { formatDateBr, formatShortDate, parseBrDateToIso } from '../utils/format';
+import { refreshAndroidWidgets } from '../widgets/registerWidgets';
 
 const KIND_LABELS: Record<MilestoneKind, string> = {
   past: 'Passado',
@@ -104,6 +105,7 @@ export function MilestonesScreen() {
       setEditingId(null);
       setShowForm(false);
       await loadMilestones();
+      void refreshAndroidWidgets();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao salvar marco.');
     } finally {
@@ -125,6 +127,7 @@ export function MilestonesScreen() {
     try {
       await api.deleteMilestone(id);
       await loadMilestones();
+      void refreshAndroidWidgets();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao remover marco.');
     }

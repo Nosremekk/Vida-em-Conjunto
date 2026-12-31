@@ -315,10 +315,13 @@ def pin_post_to_widget(
     post_id: str,
     current_user: dict[str, Any],
 ) -> WidgetLatestResponse:
+    del current_user
     existing = posts_repo.get_by_id(conn, post_id)
     if existing is None:
         raise AppError(status_code=404, code="POST_NOT_FOUND", message="Post não encontrado.")
     now_iso = utc_now_iso()
+    conn.execute("UPDATE posts SET send_to_widget = 0 WHERE send_to_widget = 1")
+    conn.execute("UPDATE posts SET send_to_widget = 1 WHERE id = ?", (existing["id"],))
     posts_repo.upsert_widget_slots(
         conn,
         post_id=existing["id"],

@@ -270,12 +270,22 @@ async def update_post(
 
 
 @router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_post(
+async def delete_post(
     post_id: str,
     current_user: CurrentUserDep,
     conn: DbDep,
+    ws_manager: WsManagerDep,
 ) -> Response:
+    was_in_widget = (
+        conn.execute("SELECT 1 FROM widget_state WHERE post_id = ?", (post_id,)).fetchone()
+        is not None
+    )
     posts_service.delete_post(conn, post_id=post_id, current_user=current_user)
+    if was_in_widget:
+        await ws_manager.broadcast(
+            event="widget.updated",
+            payload={"slot": "latest_any", "post_id": None, "updated_at": None},
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

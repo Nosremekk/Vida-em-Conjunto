@@ -278,6 +278,9 @@ export function FeedScreen({
         ev.event === 'capsule.created' ||
         ev.event === 'capsule.unlocked'
       ) {
+        if (ev.event === 'widget.updated') {
+          void refreshAndroidWidgets();
+        }
         void loadData();
       }
     });

@@ -624,6 +624,13 @@ class ApiClient {
     });
   }
 
+  resetGamesScoreboard(includeActive = false): Promise<{ deleted: number }> {
+    const qs = includeActive ? '?include_active=true' : '';
+    return this.request<{ deleted: number }>(`/api/v1/games/reset-scoreboard${qs}`, {
+      method: 'POST',
+    });
+  }
+
   searchGeoGuessPlaces(
     q: string,
   ): Promise<{ name: string; display_name: string; lat: number; lng: number }[]> {

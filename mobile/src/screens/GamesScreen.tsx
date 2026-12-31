@@ -143,6 +143,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [partner, setPartner] = useState<UserPublic | null>(null);
   const [activeGame, setActiveGame] = useState<GameDetail | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [confirmResetScoreboard, setConfirmResetScoreboard] = useState(false);
   const [showCwConfig, setShowCwConfig] = useState(false);
   const [cwSize, setCwSize] = useState<5 | 7 | 9>(5);
   const [cwDifficulty, setCwDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
@@ -158,6 +159,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const [stopSeconds, setStopSeconds] = useState<60 | 90 | 120>(90);
   const [sharedTermoIds, setSharedTermoIds] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
+  const [submittingMove, setSubmittingMove] = useState(false);
   const [offlineMode, setOfflineMode] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,6 +228,11 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
   useEffect(() => {
     return realtime.subscribe((ev) => {
+      if (ev.event === 'game.reset') {
+        setActiveGame(null);
+        void loadList();
+        return;
+      }
       if (ev.event === 'game.moved' || ev.event === 'game.finished') {
         const evGameId = ev.payload.game_id;
         const evGameType = ev.payload.game_type;
@@ -384,12 +391,15 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
   const handleSubmitMove = async (move: Record<string, unknown>) => {
     if (!activeGame) return;
     setError(null);
+    setSubmittingMove(true);
     try {
       await api.submitGameMove(activeGame.id, move);
       await loadDetail(activeGame.id);
       await loadList();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lance inválido.');
+    } finally {
+      setSubmittingMove(false);
     }
   };
 
@@ -429,6 +439,26 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
       await loadList();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao desistir da partida.');
+    }
+  };
+
+  const handleResetScoreboard = async (includeActive: boolean) => {
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await api.resetGamesScoreboard(includeActive);
+      setConfirmResetScoreboard(false);
+      if (includeActive) {
+        setActiveGame(null);
+      }
+      await loadList();
+      setStatusMsg(
+        res.deleted > 0
+          ? `Placar zerado (${res.deleted} partida${res.deleted === 1 ? '' : 's'} removida${res.deleted === 1 ? '' : 's'}).`
+          : 'Nenhuma partida para remover.',
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao zerar placar.');
     }
   };
 
@@ -707,6 +737,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
       return (
         <WordSearchBoard
+          key={activeGame.id}
           mode={wsMode}
           dailyDate={dailyDate}
           size={size}
@@ -788,6 +819,7 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
       return (
         <MinesweeperBoard
+          key={activeGame.id}
           difficulty={difficulty}
           rows={rows}
           cols={cols}
@@ -812,12 +844,14 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
 
       return (
         <GeoGuessBoard
+          key={activeGame.id}
           state={activeGame.state as never}
           currentUserId={currentUser.id}
           partnerNames={partnerNames}
           status={activeGame.status}
           onMove={handleSubmitMove}
           onResign={handleResign}
+          busy={submittingMove}
         />
       );
     }
@@ -1472,10 +1506,45 @@ export function GamesScreen({ currentUser }: { currentUser: UserPublic }) {
           <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
             PLACAR E ESTATÍSTICAS
           </Text>
-          <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
-            {stats.finishedCount} ENCERRADAS · {stats.activeCount} EM ANDAMENTO
-          </Text>
+          <View style={[styles.row, { gap: SPACING.sm }]}>
+            <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>
+              {stats.finishedCount} ENCERRADAS · {stats.activeCount} EM ANDAMENTO
+            </Text>
+            {games.length > 0 ? (
+              <Pressable
+                onPress={() => setConfirmResetScoreboard((v) => !v)}
+                style={[styles.miniPill, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              >
+                <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textSecondary }]}>
+                  ZERAR PLACAR
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
+
+        {confirmResetScoreboard ? (
+          <View style={[styles.cwConfigRow, { borderTopColor: colors.border, marginBottom: SPACING.sm }]}>
+            <Text style={[TYPOGRAPHY.bodyUi, { fontSize: 13, color: colors.textSecondary, width: '100%' }]}>
+              Apagar histórico e zerar o placar?
+            </Text>
+            <EditorialButton
+              label="Zerar encerradas"
+              variant="secondary"
+              onPress={() => void handleResetScoreboard(false)}
+            />
+            <EditorialButton
+              label="Zerar tudo"
+              variant="danger"
+              onPress={() => void handleResetScoreboard(true)}
+            />
+            <EditorialButton
+              label="Cancelar"
+              variant="ghost"
+              onPress={() => setConfirmResetScoreboard(false)}
+            />
+          </View>
+        ) : null}
 
         <View style={[styles.scoreboardRow, { borderColor: colors.border }]}>
           <View style={styles.scoreBlock}>

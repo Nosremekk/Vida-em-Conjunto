@@ -22,14 +22,34 @@ from app.schemas.games import (
 )
 
 
-def _to_move_response(row: dict[str, Any]) -> GameMoveResponse:
+def _to_move_response(
+    row: dict[str, Any],
+    *,
+    engine: Any | None = None,
+    players: dict[str, Any] | None = None,
+    viewer_user_id: str | None = None,
+) -> GameMoveResponse:
+    raw_after = json.loads(row["state_after_json"] or "{}")
+    if engine is not None and isinstance(raw_after, dict):
+        try:
+            public_after = engine.get_public_state(
+                state=raw_after,
+                history=[],
+                players=players or {},
+                viewer_user_id=viewer_user_id,
+            )
+        except Exception:
+            public_after = {}
+    else:
+        public_after = raw_after
+
     return GameMoveResponse(
         id=row["id"],
         game_id=row["game_id"],
         move_number=row["move_number"],
         played_by=row["played_by"],
         move=json.loads(row["move_json"] or "{}"),
-        state_after=json.loads(row["state_after_json"] or "{}"),
+        state_after=public_after,
         created_at=row["created_at"],
     )
 
@@ -262,16 +282,42 @@ def get_game_detail(
         crossword_streak=cw_streak,
         wordsearch_streak=ws_streak,
     )
+    engine = get_engine(row["game_type"])
+    players = json.loads(row["players_json"] or "{}")
     return GameDetailResponse(
         **base.model_dump(),
-        moves=[_to_move_response(m) for m in moves],
+        moves=[
+            _to_move_response(
+                m,
+                engine=engine,
+                players=players,
+                viewer_user_id=viewer_user_id,
+            )
+            for m in moves
+        ],
     )
 
 
-def list_game_moves(conn: sqlite3.Connection, game_id: str) -> list[GameMoveResponse]:
-    if games_repo.get_by_id(conn, game_id) is None:
+def list_game_moves(
+    conn: sqlite3.Connection,
+    game_id: str,
+    *,
+    viewer_user_id: str | None = None,
+) -> list[GameMoveResponse]:
+    row = games_repo.get_by_id(conn, game_id)
+    if row is None:
         raise AppError(status_code=404, code="GAME_NOT_FOUND", message="Partida não encontrada.")
-    return [_to_move_response(m) for m in games_repo.list_moves(conn, game_id)]
+    engine = get_engine(row["game_type"])
+    players = json.loads(row["players_json"] or "{}")
+    return [
+        _to_move_response(
+            m,
+            engine=engine,
+            players=players,
+            viewer_user_id=viewer_user_id,
+        )
+        for m in games_repo.list_moves(conn, game_id)
+    ]
 
 
 def apply_move(

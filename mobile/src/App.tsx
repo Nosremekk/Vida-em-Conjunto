@@ -40,6 +40,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -472,33 +473,35 @@ function AppShell() {
               </Pressable>
             </View>
             <HairlineDivider />
-            {activeMoreItems.map(({ key, label, Icon }) => {
-              const active = tab === key;
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => {
-                    setTab(key);
-                    setMoreOpen(false);
-                  }}
-                  style={[styles.moreRow, { borderBottomColor: colors.border }]}
-                >
-                  <Icon
-                    size={18}
-                    color={active ? colors.accent : colors.textPrimary}
-                    strokeWidth={ICON_STROKE_WIDTH}
-                  />
-                  <Text
-                    style={[
-                      TYPOGRAPHY.bodyUi,
-                      { color: active ? colors.accent : colors.textPrimary },
-                    ]}
+            <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false}>
+              {activeMoreItems.map(({ key, label, Icon }) => {
+                const active = tab === key;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => {
+                      setTab(key);
+                      setMoreOpen(false);
+                    }}
+                    style={[styles.moreRow, { borderBottomColor: colors.border }]}
                   >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                    <Icon
+                      size={18}
+                      color={active ? colors.accent : colors.textPrimary}
+                      strokeWidth={ICON_STROKE_WIDTH}
+                    />
+                    <Text
+                      style={[
+                        TYPOGRAPHY.bodyUi,
+                        { color: active ? colors.accent : colors.textPrimary },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>

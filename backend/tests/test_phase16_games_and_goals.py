@@ -308,3 +308,33 @@ def test_goals_crud_and_steps_progress(
     list_after = client.get("/api/v1/goals", headers=headers_a)
     assert list_after.status_code == 200
     assert list_after.json() == []
+
+
+def test_reset_games_scoreboard(client: TestClient, headers_a: dict[str, str]) -> None:
+    g1 = client.post(
+        "/api/v1/games",
+        headers=headers_a,
+        json={"game_type": "tictactoe", "mode": "live", "config": {}},
+    ).json()["id"]
+    g2 = client.post(
+        "/api/v1/games",
+        headers=headers_a,
+        json={"game_type": "tictactoe", "mode": "live", "config": {}},
+    ).json()["id"]
+
+    # Encerra g1 por desistência; g2 fica ativa
+    client.post(f"/api/v1/games/{g1}/resign", headers=headers_a)
+
+    # Reset apenas encerradas -> remove g1, mantém g2
+    r1 = client.post("/api/v1/games/reset-scoreboard", headers=headers_a)
+    assert r1.status_code == 200
+    assert r1.json()["deleted"] == 1
+    rem = client.get("/api/v1/games", headers=headers_a).json()["items"]
+    assert len(rem) == 1
+    assert rem[0]["id"] == g2
+
+    # Reset tudo -> remove g2 também
+    r2 = client.post("/api/v1/games/reset-scoreboard?include_active=true", headers=headers_a)
+    assert r2.status_code == 200
+    assert r2.json()["deleted"] == 1
+    assert client.get("/api/v1/games", headers=headers_a).json()["items"] == []

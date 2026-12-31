@@ -118,6 +118,13 @@ class GeoGuessEngine(GameEngine):
         player_id: str,
         move_payload: dict[str, Any],
     ) -> MoveResult:
+        if not isinstance(state.get("current"), dict):
+            raise AppError(
+                status_code=409,
+                code="GAME_ALREADY_FINISHED",
+                message="Esta partida antiga não aceita mais lances. Inicie uma nova partida.",
+            )
+
         partner_a_id = str(state["partner_a_id"])
         partner_b_id = str(state["partner_b_id"])
         if player_id not in (partner_a_id, partner_b_id):
@@ -555,6 +562,9 @@ class GeoGuessEngine(GameEngine):
         del players
         if state.get("phase") != "finished":
             return ("active", None, None)
+        if not isinstance(state.get("current"), dict):
+            return ("finished", None, "geoguess_completed")
+
         partner_a_id = str(state["partner_a_id"])
         partner_b_id = str(state["partner_b_id"])
         score_a = int(state["scores"].get(partner_a_id, 0))

@@ -206,6 +206,17 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
   const scoreA = state.scores[state.partner_a_id] ?? 0;
   const scoreB = state.scores[state.partner_b_id] ?? 0;
 
+  // Limpa inputs locais sempre que a rodada muda (inclusive via WS pelo parceiro)
+  useEffect(() => {
+    setPlaceName('');
+    setPlaceCoords(null);
+    setSearchQuery('');
+    setSearchResults([]);
+    setQuestionText('');
+    setGuessText('');
+    setMapKey((k) => k + 1);
+  }, [state.current_round]);
+
   // Escuta cliques no iframe do mapa interativo na Web
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -370,7 +381,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => Linking.openURL('https://www.google.com/maps')}
+                  onPress={() => void Linking.openURL('https://www.google.com/maps').catch(() => {})}
                   style={[styles.smallBtn, { borderColor: colors.border }]}
                 >
                   <ExternalLink size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
@@ -478,7 +489,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
               <Text
                 style={[
                   styles.primaryBtnText,
-                  { color: placeName.trim() ? '#FFFDFA' : colors.textSecondary },
+                  { color: placeName.trim() ? colors.onAccent : colors.textSecondary },
                 ]}
               >
                 Confirmar lugar secreto
@@ -516,7 +527,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                   </Text>
                 </View>
                 <Pressable
-                  onPress={() => Linking.openURL(buildGoogleMapsUrl(cur.place))}
+                  onPress={() => void Linking.openURL(buildGoogleMapsUrl(cur.place)).catch(() => {})}
                   style={[styles.smallBtn, { borderColor: colors.border }]}
                 >
                   <ExternalLink size={12} color={colors.accent} strokeWidth={ICON_STROKE_WIDTH} />
@@ -534,7 +545,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                   </Text>
                 </View>
                 <Pressable
-                  onPress={() => Linking.openURL('https://www.google.com/maps')}
+                  onPress={() => void Linking.openURL('https://www.google.com/maps').catch(() => {})}
                   style={[styles.smallBtn, { borderColor: colors.border }]}
                 >
                   <ExternalLink size={12} color={colors.textSecondary} strokeWidth={ICON_STROKE_WIDTH} />
@@ -566,7 +577,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                   disabled={busy}
                   style={[styles.judgeBtn, { backgroundColor: colors.success, flex: 1 }]}
                 >
-                  <Check size={14} color="#FFFDFA" strokeWidth={2} />
+                  <Check size={14} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />
                   <Text style={styles.primaryBtnText}>Acertou</Text>
                 </Pressable>
                 <Pressable
@@ -577,7 +588,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                     { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flex: 1 },
                   ]}
                 >
-                  <X size={14} color={colors.textPrimary} strokeWidth={2} />
+                  <X size={14} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
                   <Text style={[styles.judgeBtnSecondaryText, { color: colors.textPrimary }]}>
                     Errou
                   </Text>
@@ -657,7 +668,7 @@ export const GeoGuessBoard: React.FC<GeoGuessBoardProps> = ({
                       {
                         color:
                           guessText.trim() && pendingGuessIdx < 0 && state.guesses_remaining > 0
-                            ? '#FFFDFA'
+                            ? colors.onAccent
                             : colors.textSecondary,
                       },
                     ]}

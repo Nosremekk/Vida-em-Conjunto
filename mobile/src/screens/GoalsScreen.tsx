@@ -1,5 +1,5 @@
 import { Check, Pencil, Plus, Target, Trash2 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -59,6 +59,7 @@ type StatusFilter = 'ativas' | 'concluida' | 'todas';
 
 export function GoalsScreen() {
   const { colors } = useTheme();
+  const scrollRef = useRef<ScrollView | null>(null);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [filter, setFilter] = useState<StatusFilter>('ativas');
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | 'todos'>('todos');
@@ -133,6 +134,7 @@ export function GoalsScreen() {
     setShowForm(true);
     setError(null);
     setStatusMsg(null);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const handleSaveGoal = async () => {
@@ -240,6 +242,7 @@ export function GoalsScreen() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={[styles.scroll, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       refreshControl={
@@ -508,7 +511,7 @@ export function GoalsScreen() {
         {/* Lista de metas */}
         {filteredGoals.length === 0 ? (
           <EmptyState
-            icon={<Target size={22} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
+            icon={<Target size={28} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />}
             title="Nenhuma meta registrada."
           />
         ) : (
@@ -605,7 +608,7 @@ export function GoalsScreen() {
                         ]}
                       >
                         {step.is_done ? (
-                          <Check size={11} color="#FFFDFA" strokeWidth={2} />
+                          <Check size={11} color={colors.onAccent} strokeWidth={ICON_STROKE_WIDTH} />
                         ) : null}
                       </View>
                       <Text

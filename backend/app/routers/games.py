@@ -61,6 +61,26 @@ def create_game(
     )
 
 
+@router.post("/games/reset-scoreboard")
+async def reset_games_scoreboard(
+    _current_user: CurrentUserDep,
+    conn: DbDep,
+    ws_manager: WsManagerDep,
+    include_active: Annotated[bool, Query()] = False,
+) -> dict[str, int]:
+    if include_active:
+        cur = conn.execute("DELETE FROM games")
+    else:
+        cur = conn.execute("DELETE FROM games WHERE status <> 'active'")
+    deleted = int(cur.rowcount or 0)
+    conn.commit()
+    await ws_manager.broadcast(
+        event="game.reset",
+        payload={"deleted": deleted, "include_active": include_active},
+    )
+    return {"deleted": deleted}
+
+
 @router.get("/games/geoguess/random")
 def geoguess_random_place(_current_user: CurrentUserDep) -> dict[str, Any]:
     return get_random_place()
@@ -131,10 +151,10 @@ def get_game(
 @router.get("/games/{game_id}/moves", response_model=list[GameMoveResponse])
 def list_game_moves(
     game_id: str,
-    _current_user: CurrentUserDep,
+    current_user: CurrentUserDep,
     conn: DbDep,
 ) -> list[GameMoveResponse]:
-    return games_service.list_game_moves(conn, game_id)
+    return games_service.list_game_moves(conn, game_id, viewer_user_id=current_user["id"])
 
 
 @router.post("/games/{game_id}/moves", response_model=GameResponse)

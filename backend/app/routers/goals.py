@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Response, status
@@ -80,17 +81,29 @@ def _clean_opt(val: str | None) -> str | None:
     return s or None
 
 
+def _require_title(val: str) -> str:
+    cleaned = val.strip()
+    if not cleaned:
+        raise AppError(
+            status_code=422,
+            code="VALIDATION_ERROR",
+            message="O título não pode ficar em branco.",
+        )
+    return cleaned
+
+
 def _validate_target_date(raw: str | None) -> str | None:
     cleaned = _clean_opt(raw)
     if not cleaned:
         return None
-    # Aceita YYYY-MM-DD
-    if len(cleaned) != 10 or cleaned[4] != "-" or cleaned[7] != "-":
+    try:
+        date.fromisoformat(cleaned)
+    except ValueError as exc:
         raise AppError(
             status_code=422,
             code="VALIDATION_ERROR",
-            message="Informe a data alvo no formato YYYY-MM-DD.",
-        )
+            message="Informe uma data alvo válida no formato YYYY-MM-DD.",
+        ) from exc
     return cleaned
 
 
@@ -277,7 +290,7 @@ async def create_goal(
         """,
         (
             goal_id,
-            payload.title.strip(),
+            _require_title(payload.title),
             _clean_opt(payload.description),
             payload.category,
             payload.horizon,
@@ -309,7 +322,7 @@ async def update_goal(
 
     fields = payload.model_fields_set
     new_title = (
-        payload.title.strip()
+        _require_title(payload.title)
         if "title" in fields and payload.title is not None
         else existing["title"]
     )
@@ -402,7 +415,7 @@ async def create_goal_step(
         INSERT INTO goal_steps (id, goal_id, title, is_done, position, created_at)
         VALUES (?, ?, ?, 0, ?, ?)
         """,
-        (step_id, goal_id, payload.title.strip(), next_pos, now),
+        (step_id, goal_id, _require_title(payload.title), next_pos, now),
     )
     _recalculate_goal_progress(conn, goal_id)
     conn.commit()
@@ -429,7 +442,9 @@ async def update_goal_step(
 
     fields = payload.model_fields_set
     new_title = (
-        payload.title.strip() if "title" in fields and payload.title is not None else row["title"]
+        _require_title(payload.title)
+        if "title" in fields and payload.title is not None
+        else row["title"]
     )
     if "is_done" in fields and payload.is_done is not None:
         new_done = 1 if payload.is_done else 0

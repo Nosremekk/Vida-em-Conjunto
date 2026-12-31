@@ -1,6 +1,6 @@
 import { Bomb, Flag, Pickaxe } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '../../theme/ThemeContext';
 import { ICON_STROKE_WIDTH, RADII, SPACING, TYPOGRAPHY } from '../../theme/tokens';
@@ -139,16 +139,22 @@ export function MinesweeperBoard({
         </View>
       ) : null}
 
-      <View
-        style={[
-          styles.boardFrame,
-          {
-            width: cellSize * cols + 2,
-            borderColor: colors.borderStrong,
-            backgroundColor: colors.surfaceMuted,
-          },
-        ]}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ width: '100%' }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
       >
+        <View
+          style={[
+            styles.boardFrame,
+            {
+              width: cellSize * cols + 2,
+              borderColor: colors.borderStrong,
+              backgroundColor: colors.surfaceMuted,
+            },
+          ]}
+        >
         {Array.from({ length: rows }).map((_, r) => (
           <View key={r} style={styles.boardRow}>
             {Array.from({ length: cols }).map((__, c) => {
@@ -228,7 +234,8 @@ export function MinesweeperBoard({
             })}
           </View>
         ))}
-      </View>
+        </View>
+      </ScrollView>
 
       {canMove ? (
         <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted, textAlign: 'center' }]}>

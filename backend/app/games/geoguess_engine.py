@@ -478,11 +478,42 @@ class GeoGuessEngine(GameEngine):
         players: dict[str, Any],
         viewer_user_id: str | None = None,
     ) -> dict[str, Any]:
-        del history, players
+        del history
+        partner_a_id = str(state.get("partner_a_id") or players.get("player_a") or "")
+        partner_b_id = str(state.get("partner_b_id") or players.get("player_b") or "")
+        setter_id = str(state.get("setter_id") or partner_a_id)
+        guesser_id = str(state.get("guesser_id") or partner_b_id)
+
+        raw_cur = state.get("current")
+        if not isinstance(raw_cur, dict):
+            # Compatibilidade com partidas antigas criadas antes do modo perguntas/revezamento
+            return {
+                "mode": "alternating",
+                "rounds_total": int(state.get("rounds_total", 4)),
+                "current_round": int(state.get("current_round", 1)),
+                "phase": "finished",
+                "partner_a_id": partner_a_id,
+                "partner_b_id": partner_b_id,
+                "setter_id": setter_id,
+                "guesser_id": guesser_id,
+                "max_guesses": MAX_GUESSES_PER_ROUND,
+                "guesses_remaining": 0,
+                "scores": dict(state.get("scores", {})),
+                "current": {
+                    "round_number": int(state.get("current_round", 1)),
+                    "setter_id": setter_id,
+                    "guesser_id": guesser_id,
+                    "place": None,
+                    "place_set": False,
+                    "questions": [],
+                    "guesses": [],
+                    "won": None,
+                },
+                "history": [],
+            }
+
         phase = str(state.get("phase", "picking"))
-        setter_id = str(state["setter_id"])
-        guesser_id = str(state["guesser_id"])
-        cur = state["current"]
+        cur = raw_cur
         reveal_place = phase in ("round_result", "finished") or (
             viewer_user_id is not None and viewer_user_id == setter_id
         )
@@ -493,18 +524,18 @@ class GeoGuessEngine(GameEngine):
 
         return {
             "mode": "alternating",
-            "rounds_total": int(state["rounds_total"]),
-            "current_round": int(state["current_round"]),
+            "rounds_total": int(state.get("rounds_total", 4)),
+            "current_round": int(state.get("current_round", 1)),
             "phase": phase,
-            "partner_a_id": str(state["partner_a_id"]),
-            "partner_b_id": str(state["partner_b_id"]),
+            "partner_a_id": partner_a_id,
+            "partner_b_id": partner_b_id,
             "setter_id": setter_id,
             "guesser_id": guesser_id,
             "max_guesses": max_guesses,
             "guesses_remaining": max(0, max_guesses - len(guesses_list)),
-            "scores": dict(state["scores"]),
+            "scores": dict(state.get("scores", {})),
             "current": {
-                "round_number": int(cur["round_number"]),
+                "round_number": int(cur.get("round_number", 1)),
                 "setter_id": setter_id,
                 "guesser_id": guesser_id,
                 "place": place_public,

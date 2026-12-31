@@ -96,7 +96,7 @@ if [ "${SKIP_OTA}" -eq 0 ]; then
     echo "==> [5/5] EAS Update OTA (branch: ${EAS_BRANCH})..."
     cd "${ROOT_DIR}/mobile"
     EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL}" \
-      npx eas-cli update --branch "${EAS_BRANCH}" --message "${MESSAGE}"
+      npx --yes eas-cli update --branch "${EAS_BRANCH}" --message "${MESSAGE}"
   else
     echo "==> [5/5] EXPO_TOKEN não definido; OTA não disparado automaticamente."
     echo "Para enviar OTA ao celular, execute:"

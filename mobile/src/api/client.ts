@@ -465,6 +465,14 @@ class ApiClient {
     });
   }
 
+  deleteCollection(collectionId: string): Promise<void> {
+    return this.request<void>(`/api/v1/collections/${collectionId}`, { method: 'DELETE' });
+  }
+
+  deleteItem(itemId: string): Promise<void> {
+    return this.request<void>(`/api/v1/items/${itemId}`, { method: 'DELETE' });
+  }
+
   listCollectionItems(
     collectionId: string,
     params?: { status?: ItemStatus; favorite?: boolean; q?: string },

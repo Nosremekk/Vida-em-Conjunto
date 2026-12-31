@@ -1,4 +1,4 @@
-import { BookOpen, FolderPlus, Pencil, Plus, Shuffle, Star } from 'lucide-react-native';
+import { BookOpen, FolderPlus, Pencil, Plus, Shuffle, Star, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -55,6 +55,8 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
   const [showNewCol, setShowNewCol] = useState(false);
   const [colName, setColName] = useState('');
   const [colKind, setColKind] = useState<CollectionKind>('custom');
+  const [confirmDeleteCol, setConfirmDeleteCol] = useState(false);
+  const [confirmDeleteItemId, setConfirmDeleteItemId] = useState<string | null>(null);
 
   const [showNewItem, setShowNewItem] = useState(false);
   const [itemTitle, setItemTitle] = useState('');
@@ -185,6 +187,32 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
       setSelectedCollectionId(created.id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erro ao criar coleção.');
+    }
+  };
+
+  const handleDeleteCollection = async () => {
+    if (selectedCollectionId === 'planner' || selectedCollectionId === 'favorites') return;
+    setError(null);
+    try {
+      await api.deleteCollection(selectedCollectionId);
+      setConfirmDeleteCol(false);
+      setShowNewItem(false);
+      setSelectedCollectionId('planner');
+      await loadCollections();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao apagar coleção.');
+    }
+  };
+
+  const handleDeleteItem = async (itemId: string) => {
+    setError(null);
+    try {
+      await api.deleteItem(itemId);
+      setConfirmDeleteItemId(null);
+      if (editingItemId === itemId) setEditingItemId(null);
+      await loadItems();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Erro ao apagar item.');
     }
   };
 
@@ -437,6 +465,7 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
             onPress={() => {
               setSelectedCollectionId(c.id);
               setOnlyFavorites(false);
+              setConfirmDeleteCol(false);
             }}
             style={[
               styles.colTab,
@@ -455,37 +484,80 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
       </ScrollView>
 
       {selectedCollectionId !== 'planner' && selectedCollectionId !== 'favorites' ? (
-        <View style={[styles.rowBetween, { marginBottom: SPACING.md }]}>
-          <EditorialButton
-            label={showNewItem ? 'Fechar' : 'Nova ficha nesta coleção'}
-            variant="secondary"
-            icon={
-              showNewItem ? undefined : (
-                <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
-              )
-            }
-            onPress={() => setShowNewItem((v) => !v)}
-          />
-          <Pressable
-            onPress={() => setOnlyFavorites((v) => !v)}
-            style={[
-              styles.colTab,
-              {
-                borderColor: onlyFavorites ? colors.accent : colors.border,
-                backgroundColor: onlyFavorites ? colors.accentSoft : colors.surface,
-              },
-            ]}
-          >
-            <View style={[styles.row, { gap: 5 }]}>
-              <Star
-                size={12}
-                color={onlyFavorites ? colors.accent : colors.textSecondary}
-                fill={onlyFavorites ? colors.accent : 'transparent'}
-                strokeWidth={ICON_STROKE_WIDTH}
-              />
-              <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>FAVORITOS</Text>
+        <View style={{ marginBottom: SPACING.md, gap: SPACING.sm }}>
+          <View style={styles.rowBetween}>
+            <EditorialButton
+              label={showNewItem ? 'Fechar' : 'Nova ficha nesta coleção'}
+              variant="secondary"
+              icon={
+                showNewItem ? undefined : (
+                  <Plus size={16} color={colors.textPrimary} strokeWidth={ICON_STROKE_WIDTH} />
+                )
+              }
+              onPress={() => setShowNewItem((v) => !v)}
+            />
+            <View style={[styles.row, { gap: SPACING.xs }]}>
+              <Pressable
+                onPress={() => setOnlyFavorites((v) => !v)}
+                style={[
+                  styles.colTab,
+                  {
+                    borderColor: onlyFavorites ? colors.accent : colors.border,
+                    backgroundColor: onlyFavorites ? colors.accentSoft : colors.surface,
+                  },
+                ]}
+              >
+                <View style={[styles.row, { gap: 5 }]}>
+                  <Star
+                    size={12}
+                    color={onlyFavorites ? colors.accent : colors.textSecondary}
+                    fill={onlyFavorites ? colors.accent : 'transparent'}
+                    strokeWidth={ICON_STROKE_WIDTH}
+                  />
+                  <Text style={[TYPOGRAPHY.label, { color: colors.textPrimary }]}>FAVORITOS</Text>
+                </View>
+              </Pressable>
+              <Pressable
+                onPress={() => setConfirmDeleteCol((v) => !v)}
+                accessibilityLabel="Apagar coleção"
+                style={[
+                  styles.colTab,
+                  {
+                    borderColor: confirmDeleteCol ? colors.danger : colors.border,
+                    backgroundColor: colors.surface,
+                  },
+                ]}
+              >
+                <Trash2
+                  size={14}
+                  color={confirmDeleteCol ? colors.danger : colors.textMuted}
+                  strokeWidth={ICON_STROKE_WIDTH}
+                />
+              </Pressable>
             </View>
-          </Pressable>
+          </View>
+
+          {confirmDeleteCol ? (
+            <EditorialCard style={{ borderColor: colors.danger }}>
+              <View style={styles.rowBetween}>
+                <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textPrimary, flex: 1 }]}>
+                  Apagar esta coleção e todas as fichas dentro dela?
+                </Text>
+                <View style={[styles.row, { gap: SPACING.xs }]}>
+                  <EditorialButton
+                    label="Apagar"
+                    variant="danger"
+                    onPress={() => void handleDeleteCollection()}
+                  />
+                  <EditorialButton
+                    label="Cancelar"
+                    variant="secondary"
+                    onPress={() => setConfirmDeleteCol(false)}
+                  />
+                </View>
+              </View>
+            </EditorialCard>
+          ) : null}
         </View>
       ) : null}
 
@@ -561,6 +633,24 @@ export function CollectionsScreen({ currentUser }: { currentUser: UserPublic }) 
                     strokeWidth={ICON_STROKE_WIDTH}
                   />
                 </Pressable>
+                {confirmDeleteItemId === item.id ? (
+                  <View style={[styles.row, { gap: 6 }]}>
+                    <Pressable onPress={() => void handleDeleteItem(item.id)}>
+                      <Text style={[TYPOGRAPHY.monoSmall, { color: colors.danger }]}>APAGAR</Text>
+                    </Pressable>
+                    <Pressable onPress={() => setConfirmDeleteItemId(null)}>
+                      <Text style={[TYPOGRAPHY.monoSmall, { color: colors.textMuted }]}>NÃO</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={() => setConfirmDeleteItemId(item.id)}
+                    accessibilityLabel="Apagar ficha"
+                    hitSlop={6}
+                  >
+                    <Trash2 size={15} color={colors.textMuted} strokeWidth={ICON_STROKE_WIDTH} />
+                  </Pressable>
+                )}
               </View>
             </View>
 

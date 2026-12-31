@@ -348,12 +348,7 @@ export function SoundtrackScreen() {
       }
     >
       <View style={styles.rowBetween}>
-        <View style={styles.titleBlock}>
-          <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Trilha</Text>
-          <Text style={[TYPOGRAPHY.bodyUi, { color: colors.textSecondary, marginTop: 2 }]}>
-            Caderno de discos e músicas que marcam vocês dois.
-          </Text>
-        </View>
+        <Text style={[TYPOGRAPHY.display, { color: colors.textPrimary }]}>Trilha</Text>
         <EditorialButton
           label={showForm ? 'Fechar' : 'Nova música'}
           variant="secondary"
@@ -413,7 +408,7 @@ export function SoundtrackScreen() {
             placeholder=""
           />
           <EditorialInput
-            label="Por que lembra vocês"
+            label="Por que lembra nós"
             value={whyNote}
             onChangeText={setWhyNote}
             multiline
@@ -518,11 +513,6 @@ export function SoundtrackScreen() {
               : searchQuery.trim()
                 ? 'Nenhuma música encontrada.'
                 : 'Nenhuma música anotada.'
-          }
-          subtitle={
-            filterMode === 'all' && !searchQuery.trim()
-              ? 'Adicione a primeira faixa para abrir o caderno de discos.'
-              : undefined
           }
         />
       ) : (
